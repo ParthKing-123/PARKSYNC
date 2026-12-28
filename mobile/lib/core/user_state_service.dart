@@ -416,6 +416,7 @@ class UserStateService extends ChangeNotifier {
   final Set<String> _registeredPhones = {};
   final List<AppNotification> _notifications = [];
   final List<VehicleDelegation> _delegations = [];
+  final List<Map<String, dynamic>> _localBookings = [];
   bool _hasCompletedTour = false;
   bool _pendingLoginToast = false;
   ProviderFacility? _providerFacility;
@@ -439,6 +440,7 @@ class UserStateService extends ChangeNotifier {
       List.unmodifiable(_delegations.where((d) => !d.isIncoming));
   List<VehicleDelegation> get sharedWithMe =>
       List.unmodifiable(_delegations.where((d) => d.isIncoming));
+  List<Map<String, dynamic>> get localBookings => List.unmodifiable(_localBookings);
   bool get hasCompletedTour => _hasCompletedTour;
   bool get pendingLoginToast => _pendingLoginToast;
   ProviderFacility? get providerFacility => _providerFacility;
@@ -503,6 +505,16 @@ class UserStateService extends ChangeNotifier {
       _registeredPhones
         ..clear()
         ..addAll(regPhones);
+
+      // Load locally created bookings (for instant Slide-to-Book display)
+      _localBookings.clear();
+      final lbJson = prefs.getString('user_local_bookings');
+      if (lbJson != null && lbJson.isNotEmpty) {
+        final decoded = jsonDecode(lbJson) as List<dynamic>;
+        for (final item in decoded) {
+          _localBookings.add(Map<String, dynamic>.from(item as Map));
+        }
+      }
 
       // Load app tour status
       _hasCompletedTour = prefs.getBool('has_completed_app_tour') ?? false;
@@ -672,6 +684,13 @@ class UserStateService extends ChangeNotifier {
       _notifications[i] = _notifications[i].copyWith(read: true);
     }
     await _persistNotifications();
+    notifyListeners();
+  }
+
+  Future<void> addLocalBooking(Map<String, dynamic> booking) async {
+    _localBookings.insert(0, booking);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('user_local_bookings', jsonEncode(_localBookings));
     notifyListeners();
   }
 

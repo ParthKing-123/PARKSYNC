@@ -42,13 +42,15 @@ class _VehicleSharingScreenState extends State<VehicleSharingScreen> {
           final phoneDigits = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
           final canSubmit = hasVehicles && phoneDigits.length >= 10;
 
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              22,
-              12,
-              22,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
+          return SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                22,
+                12,
+                22,
+                MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24,
+              ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,6 +274,7 @@ class _VehicleSharingScreenState extends State<VehicleSharingScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           );
         },

@@ -249,7 +249,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeBookingsCount = _bookings.where((b) {
+    final mergedBookings = <Map<String, dynamic>>[
+      ...UserStateService.instance.localBookings,
+      ..._bookings,
+    ];
+    final activeBookingsCount = mergedBookings.where((b) {
       final s = b['status']?.toString().toUpperCase() ?? '';
       return s == 'PENDING' || s == 'CONFIRMED' || s == 'ACTIVE';
     }).length;
@@ -300,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onRecenterGps: _initLocation,
                 ),
                 BookingsTab(
-                  bookings: _bookings,
+                  bookings: mergedBookings,
                   isLoading: _isLoadingBookings,
                   onFindParking: () => _switchTab(1),
                   onRefresh: _fetchBookings,

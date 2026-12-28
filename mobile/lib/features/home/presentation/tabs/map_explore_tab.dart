@@ -167,84 +167,92 @@ class _MapExploreTabState extends State<MapExploreTab> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppTheme.white,
+      backgroundColor: AppTheme.surface(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(color: AppTheme.border, borderRadius: BorderRadius.circular(2)),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(width: 7, height: 7, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),
-                      const SizedBox(width: 6),
-                      Text(
-                        statusLabel,
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: statusColor),
-                      ),
-                    ],
-                  ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            14,
+            22,
+            MediaQuery.of(ctx).padding.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: AppTheme.hairline(ctx), borderRadius: BorderRadius.circular(2)),
                 ),
-                const Spacer(),
-                Text(
-                  '₹${spot.pricePerHour.round()}/hr',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.ink),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              spot.name,
-              style: GoogleFonts.plusJakartaSans(fontSize: 19, fontWeight: FontWeight.w800, color: AppTheme.ink),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              spot.address.isNotEmpty ? spot.address : '${spot.area}, ${spot.city}',
-              style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                _MiniTag(icon: Icons.local_parking_rounded, label: '${spot.availableBays}/${spot.totalBays} bays'),
-                const SizedBox(width: 8),
-                if (spot.cctv) const _MiniTag(icon: Icons.videocam_outlined, label: 'CCTV'),
-                if (spot.cctv) const SizedBox(width: 8),
-                if (spot.covered) const _MiniTag(icon: Icons.roofing_rounded, label: 'Covered'),
-              ],
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  context.push('/parking-detail', extra: spot.id);
-                },
-                child: const Text('View & Book Slot'),
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(width: 7, height: 7, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),
+                        const SizedBox(width: 6),
+                        Text(
+                          statusLabel,
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: statusColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '₹${spot.pricePerHour.round()}/hr',
+                    style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.inkText(ctx)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                spot.name,
+                style: GoogleFonts.plusJakartaSans(fontSize: 19, fontWeight: FontWeight.w800, color: AppTheme.inkText(ctx)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                spot.address.isNotEmpty ? spot.address : '${spot.area}, ${spot.city}',
+                style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: AppTheme.subText(ctx)),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _MiniTag(icon: Icons.local_parking_rounded, label: '${spot.availableBays}/${spot.totalBays} bays'),
+                  if (spot.cctv) const _MiniTag(icon: Icons.videocam_outlined, label: 'CCTV'),
+                  if (spot.covered) const _MiniTag(icon: Icons.roofing_rounded, label: 'Covered'),
+                ],
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    context.push('/parking-detail', extra: spot.id);
+                  },
+                  child: Text(AppStrings.tr('view_book_slot')),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
