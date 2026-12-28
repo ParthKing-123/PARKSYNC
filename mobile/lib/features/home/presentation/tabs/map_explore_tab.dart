@@ -334,6 +334,10 @@ class _MapExploreTabState extends State<MapExploreTab> {
         ? 'PARKING NEAR · AT YOUR LOCATION'
         : 'PARKING NEAR · ${distanceKm.toStringAsFixed(1)} KM FROM YOU';
 
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final controlsBottom = bottomInset + 96.0;
+    final maxLegendWidth = (MediaQuery.of(context).size.width - 96.0).clamp(180.0, 276.0);
+
     return Stack(
       children: [
         // ── Full-screen Dark Open-Source Map ────────────────────────────
@@ -592,10 +596,10 @@ class _MapExploreTabState extends State<MapExploreTab> {
         // ── Bottom-left Legend Card OR List Toggle Button ───────────────
         Positioned(
           left: 14,
-          bottom: 104,
+          bottom: controlsBottom,
           child: _showLegend
               ? Container(
-                  width: 282,
+                  width: maxLegendWidth,
                   padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                   decoration: BoxDecoration(
                     color: AppTheme.white.withValues(alpha: 0.96),
@@ -640,7 +644,7 @@ class _MapExploreTabState extends State<MapExploreTab> {
         // ── Bottom-right Zoom In / Out + Recenter GPS Controls ──────────
         Positioned(
           right: 14,
-          bottom: 104,
+          bottom: controlsBottom,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

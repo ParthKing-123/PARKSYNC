@@ -255,10 +255,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }).length;
 
     final isWhiteTab = _currentTab == 2 || _currentTab == 3;
+    final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 80;
 
     return Scaffold(
       backgroundColor: isWhiteTab ? AppTheme.white : AppTheme.bgScaffold,
       extendBody: true,
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           SafeArea(
@@ -310,17 +312,18 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // Floating Dark Pill Bottom Navigation Bar
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: FloatingBottomNav(
-              currentIndex: _currentTab,
-              onTap: _switchTab,
-              itemKeys: _navKeys,
+          // Floating Dark Pill Bottom Navigation Bar (hidden while keyboard is open)
+          if (!keyboardOpen)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: FloatingBottomNav(
+                currentIndex: _currentTab,
+                onTap: _switchTab,
+                itemKeys: _navKeys,
+              ),
             ),
-          ),
 
           // Interactive Spotlight App Tour Overlay
           if (_showTour)

@@ -94,24 +94,33 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         return;
       }
-      debugPrint('[LoginScreen] login-phone offline fallback: $e');
-    }
 
-    // Backend unreachable fallback: allow direct no-OTP login ONLY if previously OTP-verified locally
-    if (UserStateService.instance.isPhoneRegisteredLocally(fullPhone)) {
-      await UserStateService.instance.login(phone: fullPhone, role: userRole);
-      if (!mounted) return;
-      setState(() => _isLoading = false);
-      context.go(userRole == UserRole.provider ? '/provider-home' : '/home');
+      // If network/timeout/server error, fall back to local cache ONLY if verified before
+      if (UserStateService.instance.isPhoneRegisteredLocally(fullPhone)) {
+        await UserStateService.instance.login(phone: fullPhone, role: userRole);
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        context.go(userRole == UserRole.provider ? '/provider-home' : '/home');
+        return;
+      }
+
+      String serverMsg = 'Unable to connect to server. Please check your internet and try again.';
+      if (e is DioException && e.response?.data is Map && e.response?.data['error'] != null) {
+        serverMsg = e.response!.data['error'].toString();
+      }
+      debugPrint('[LoginScreen] login-phone error: $e');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _accountNotFound = false;
+          _errorText = serverMsg;
+        });
+      }
       return;
     }
 
     if (!mounted) return;
-    setState(() {
-      _isLoading = false;
-      _accountNotFound = true;
-      _errorText = 'Account does not exist. Please sign up to create a new account.';
-    });
+    setState(() => _isLoading = false);
   }
 
   @override
