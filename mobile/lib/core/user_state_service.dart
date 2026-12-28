@@ -400,6 +400,22 @@ class UserStateService extends ChangeNotifier {
   static final UserStateService instance = UserStateService._internal();
   UserStateService._internal();
 
+  /// Default demo vehicle seeded for logged-in members with no vehicles yet
+  /// so anyone can immediately select it and test the booking & payment flow.
+  static const UserVehicle defaultDemoVehicle = UserVehicle(
+    id: 'demo_vehicle_dzire',
+    make: 'Maruti Suzuki',
+    model: 'Dzire',
+    year: '2024',
+    variant: 'ZXi+ AT',
+    plateNumber: 'MH09DA6230',
+    chassisNumber: 'MA3FJEB1S00123456',
+    type: 'Sedan',
+    isDefault: true,
+    isVerified: true,
+    rtoOffice: 'Kolhapur RTO',
+  );
+
   bool _initialized = false;
   bool _isLoggedIn = false;
   String _phoneNumber = '';
@@ -461,7 +477,8 @@ class UserStateService extends ChangeNotifier {
       final roleStr = prefs.getString('auth_active_role');
       _activeRole = roleStr == 'provider' ? UserRole.provider : UserRole.seeker;
 
-      // Load real user-added vehicles (starts empty — matches screenshot!)
+      // Load user vehicles; seed one default demo vehicle for logged-in members
+      // with an empty garage so the booking & payment flow is immediately testable.
       _vehicles.clear();
       final vehiclesJson = prefs.getString('user_vehicles_list');
       if (vehiclesJson != null && vehiclesJson.isNotEmpty) {
@@ -469,6 +486,15 @@ class UserStateService extends ChangeNotifier {
         for (final item in decoded) {
           _vehicles.add(UserVehicle.fromJson(Map<String, dynamic>.from(item as Map)));
         }
+      }
+      if (_isLoggedIn && _vehicles.isEmpty) {
+        _vehicles.add(defaultDemoVehicle);
+        await prefs.setString(
+          'user_vehicles_list',
+          jsonEncode(_vehicles.map((v) => v.toJson()).toList()),
+        );
+        await prefs.setString('selected_vehicle_name', '${defaultDemoVehicle.make} ${defaultDemoVehicle.model}');
+        await prefs.setString('selected_vehicle_reg', defaultDemoVehicle.plateNumber);
       }
       _activeVehicle = _vehicles.isNotEmpty
           ? _vehicles.firstWhere((v) => v.isDefault, orElse: () => _vehicles.first)
@@ -556,6 +582,12 @@ class UserStateService extends ChangeNotifier {
     final normalized = _normalizeLast10(phone);
     if (normalized.length == 10) {
       _registeredPhones.add(normalized);
+    }
+
+    if (_vehicles.isEmpty) {
+      _vehicles.add(defaultDemoVehicle);
+      _activeVehicle = defaultDemoVehicle;
+      await _persistVehicles();
     }
 
     final prefs = await SharedPreferences.getInstance();
