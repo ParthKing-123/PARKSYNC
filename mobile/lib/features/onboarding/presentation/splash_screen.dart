@@ -36,7 +36,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       if (UserStateService.instance.isLoggedIn) {
         context.go('/home');
       } else {
-        context.go('/home');
+        context.go('/login');
       }
     });
   }
@@ -50,7 +50,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.white,
+      backgroundColor: AppTheme.scaffold(context),
       body: Center(
         child: FadeTransition(
           opacity: _fade,
@@ -93,7 +93,7 @@ class _TaglineWord extends StatelessWidget {
       style: GoogleFonts.plusJakartaSans(
         fontSize: 16,
         fontWeight: FontWeight.w500,
-        color: AppTheme.ink,
+        color: AppTheme.inkText(context),
         letterSpacing: 1.4,
       ),
     );

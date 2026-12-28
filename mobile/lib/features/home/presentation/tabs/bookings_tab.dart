@@ -53,7 +53,7 @@ class _BookingsTabState extends State<BookingsTab> {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 28,
               fontWeight: FontWeight.w800,
-              color: AppTheme.ink,
+              color: AppTheme.inkText(context),
               letterSpacing: -0.6,
             ),
           ),
@@ -64,7 +64,7 @@ class _BookingsTabState extends State<BookingsTab> {
             height: 48,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: AppTheme.bgMuted,
+              color: AppTheme.mutedSurface(context),
               borderRadius: BorderRadius.circular(28),
             ),
             child: Row(
@@ -189,7 +189,7 @@ class _EmptyBookingsState extends StatelessWidget {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
+                color: AppTheme.inkText(context),
                 letterSpacing: -0.4,
               ),
             ),
@@ -201,7 +201,7 @@ class _EmptyBookingsState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 15,
-                color: AppTheme.textSecondary,
+                color: AppTheme.subText(context),
                 height: 1.45,
               ),
             ),
@@ -257,7 +257,7 @@ class _BookingCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.white,
+        color: AppTheme.surface(context),
         borderRadius: BorderRadius.circular(18),
         boxShadow: AppTheme.cardShadow,
       ),

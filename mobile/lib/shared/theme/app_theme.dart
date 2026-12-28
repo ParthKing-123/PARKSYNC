@@ -69,6 +69,21 @@ class AppTheme {
   static const Color textSecondaryDark = Color(0xFFD1D5DB);
   static const Color textMutedDark   = Color(0xFF9CA3AF);
 
+  // Semantic Helpers (Light / Dark Mode aware)
+  static bool isDark(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
+  static Color scaffold(BuildContext context) =>
+      isDark(context) ? const Color(0xFF0F1115) : bgScaffold;
+  static Color surface(BuildContext context) =>
+      isDark(context) ? const Color(0xFF1A1D23) : white;
+  static Color mutedSurface(BuildContext context) =>
+      isDark(context) ? const Color(0xFF232730) : bgMuted;
+  static Color inkText(BuildContext context) =>
+      isDark(context) ? const Color(0xFFF9FAFB) : ink;
+  static Color subText(BuildContext context) =>
+      isDark(context) ? const Color(0xFF9CA3AF) : textSecondary;
+  static Color hairline(BuildContext context) =>
+      isDark(context) ? const Color(0xFF2A2F3A) : borderLight;
+
   static Color rateColor(bool isDark) => isDark ? yellow : ink;
   static Color brandAccent(bool isDark) => yellow;
 
@@ -287,6 +302,77 @@ class AppTheme {
     );
   }
 
-  // Keep light theme clean as primary theme even if system requests dark
-  static ThemeData get darkTheme => lightTheme;
+  // ── Dark Theme (Obsidian & ParkSync Yellow) ──────────────────────────
+  static ThemeData get darkTheme {
+    final base = ThemeData.dark(useMaterial3: true);
+    const darkBg = Color(0xFF0F1115);
+    const darkSurface = Color(0xFF1A1D23);
+    const darkMuted = Color(0xFF232730);
+    const darkBorder = Color(0xFF2A2F3A);
+    const darkText = Color(0xFFF9FAFB);
+    const darkSub = Color(0xFF9CA3AF);
+
+    final textTheme = GoogleFonts.plusJakartaSansTextTheme(base.textTheme).copyWith(
+      displayLarge: GoogleFonts.plusJakartaSans(color: darkText, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.8),
+      displayMedium: GoogleFonts.plusJakartaSans(color: darkText, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+      headlineMedium: GoogleFonts.plusJakartaSans(color: darkText, fontSize: 18, fontWeight: FontWeight.w700),
+      bodyLarge: GoogleFonts.plusJakartaSans(color: darkText, fontSize: 15, fontWeight: FontWeight.w500),
+      bodyMedium: GoogleFonts.plusJakartaSans(color: darkSub, fontSize: 14),
+      bodySmall: GoogleFonts.plusJakartaSans(color: darkSub, fontSize: 12),
+      labelLarge: GoogleFonts.plusJakartaSans(color: ink, fontSize: 15, fontWeight: FontWeight.w700),
+    );
+
+    return base.copyWith(
+      scaffoldBackgroundColor: darkBg,
+      primaryColor: yellow,
+      colorScheme: const ColorScheme.dark(
+        primary: yellow,
+        secondary: Color(0xFF2B303C),
+        tertiary: success,
+        surface: darkSurface,
+        surfaceContainerHighest: darkMuted,
+        error: error,
+        onPrimary: ink,
+        onSecondary: darkText,
+        onSurface: darkText,
+        outline: darkBorder,
+      ),
+      textTheme: textTheme,
+      appBarTheme: AppBarTheme(
+        backgroundColor: darkBg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: const IconThemeData(color: darkText),
+        titleTextStyle: GoogleFonts.plusJakartaSans(color: darkText, fontSize: 18, fontWeight: FontWeight.w700),
+      ),
+      cardTheme: CardThemeData(
+        color: darkSurface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: darkBorder, width: 1),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: yellow,
+          foregroundColor: ink,
+          elevation: 0,
+          minimumSize: const Size.fromHeight(54),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: darkMuted,
+        hintStyle: GoogleFonts.plusJakartaSans(color: darkSub, fontSize: 15),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: darkBorder)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: darkBorder)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: yellow, width: 1.8)),
+      ),
+      dividerTheme: const DividerThemeData(color: darkBorder, thickness: 1, space: 1),
+    );
+  }
 }

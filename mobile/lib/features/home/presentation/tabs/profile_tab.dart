@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/parking_service.dart';
+import '../../../../core/theme_provider.dart';
 import '../../../../core/user_state_service.dart';
 import '../../../../shared/theme/app_theme.dart';
 
@@ -149,7 +150,7 @@ class ProfileTab extends StatelessWidget {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 28,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
+                color: AppTheme.inkText(context),
                 letterSpacing: -0.6,
               ),
             ),
@@ -160,7 +161,7 @@ class ProfileTab extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               decoration: BoxDecoration(
-                color: AppTheme.white,
+                color: AppTheme.surface(context),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: AppTheme.cardShadow,
               ),
@@ -170,7 +171,7 @@ class ProfileTab extends StatelessWidget {
                     width: 58,
                     height: 58,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
+                      color: AppTheme.mutedSurface(context),
                       shape: BoxShape.circle,
                       image: avatarBytes != null
                           ? DecorationImage(
@@ -193,7 +194,7 @@ class ProfileTab extends StatelessWidget {
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.ink,
+                            color: AppTheme.inkText(context),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -201,25 +202,23 @@ class ProfileTab extends StatelessWidget {
                           'Welcome to ParkSync',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13.5,
-                            color: AppTheme.textSecondary,
+                            color: AppTheme.subText(context),
                           ),
                         ),
                       ],
                     ),
                   ),
                   InkWell(
-                    onTap: () => isLoggedIn
-                        ? context.push('/edit-profile')
-                        : context.push('/role-selection'),
+                    onTap: () => context.push('/edit-profile'),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.border, width: 1.2),
+                        border: Border.all(color: AppTheme.hairline(context), width: 1.2),
                       ),
-                      child: const Icon(Icons.edit_outlined, size: 17, color: AppTheme.ink),
+                      child: Icon(Icons.edit_outlined, size: 17, color: AppTheme.inkText(context)),
                     ),
                   ),
                 ],
@@ -231,7 +230,7 @@ class ProfileTab extends StatelessWidget {
             // Group 1 Card
             Container(
               decoration: BoxDecoration(
-                color: AppTheme.white,
+                color: AppTheme.surface(context),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: AppTheme.cardShadow,
               ),
@@ -270,12 +269,48 @@ class ProfileTab extends StatelessWidget {
             // Group 2 Card
             Container(
               decoration: BoxDecoration(
-                color: AppTheme.white,
+                color: AppTheme.surface(context),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: AppTheme.cardShadow,
               ),
               child: Column(
                 children: [
+                  ValueListenableBuilder<ThemeMode>(
+                    valueListenable: appThemeMode,
+                    builder: (context, mode, _) {
+                      final isDark = mode == ThemeMode.dark;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isDark ? Icons.dark_mode_rounded : Icons.dark_mode_outlined,
+                              size: 22,
+                              color: AppTheme.inkText(context),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Text(
+                                'Dark Mode',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.inkText(context),
+                                ),
+                              ),
+                            ),
+                            Switch(
+                              value: isDark,
+                              activeThumbColor: AppTheme.ink,
+                              activeTrackColor: AppTheme.yellow,
+                              onChanged: (_) => toggleThemeMode(),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const _TileDivider(),
                   _ProfileMenuTile(
                     icon: Icons.call_outlined,
                     title: 'Contact Us',
@@ -315,39 +350,32 @@ class ProfileTab extends StatelessWidget {
 
             const SizedBox(height: 18),
 
-            // Log out / Log in row
-            InkWell(
-              onTap: () async {
-                if (isLoggedIn) {
+            // Log out row (never shows "Log in" at bottom of Profile)
+            if (isLoggedIn)
+              InkWell(
+                onTap: () async {
                   await UserStateService.instance.logout();
                   if (context.mounted) context.go('/login');
-                } else {
-                  context.push('/login');
-                }
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                child: Row(
-                  children: [
-                    Icon(
-                      isLoggedIn ? Icons.logout_rounded : Icons.login_rounded,
-                      color: isLoggedIn ? AppTheme.error : AppTheme.ink,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 14),
-                    Text(
-                      isLoggedIn ? 'Log out' : 'Log in / Sign up',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: isLoggedIn ? AppTheme.error : AppTheme.ink,
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.logout_rounded, color: AppTheme.error, size: 22),
+                      const SizedBox(width: 14),
+                      Text(
+                        'Log out',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.error,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },
@@ -377,7 +405,7 @@ class _ProfileMenuTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: AppTheme.charcoal),
+            Icon(icon, size: 22, color: AppTheme.inkText(context)),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -388,7 +416,7 @@ class _ProfileMenuTile extends StatelessWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.ink,
+                      color: AppTheme.inkText(context),
                     ),
                   ),
                   if (subtitle != null) ...[
@@ -397,14 +425,14 @@ class _ProfileMenuTile extends StatelessWidget {
                       subtitle!,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13,
-                        color: AppTheme.textSecondary,
+                        color: AppTheme.subText(context),
                       ),
                     ),
                   ],
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted, size: 21),
+            Icon(Icons.chevron_right_rounded, color: AppTheme.subText(context), size: 21),
           ],
         ),
       ),
@@ -417,9 +445,9 @@ class _TileDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(left: 56, right: 18),
-      child: Divider(height: 1, color: AppTheme.borderLight),
+    return Padding(
+      padding: const EdgeInsets.only(left: 56, right: 18),
+      child: Divider(height: 1, color: AppTheme.hairline(context)),
     );
   }
 }

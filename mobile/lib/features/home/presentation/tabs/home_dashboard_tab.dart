@@ -178,243 +178,249 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.white,
+      backgroundColor: AppTheme.surface(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            22,
-            12,
-            22,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE5E7EB),
-                    borderRadius: BorderRadius.circular(2),
+        builder: (ctx, setModalState) {
+          final isDark = AppTheme.isDark(ctx);
+          final bottomSafe = MediaQuery.of(ctx).padding.bottom;
+          final keyboardInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              22,
+              12,
+              22,
+              keyboardInset + bottomSafe + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF3A4150) : const Color(0xFFE5E7EB),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              Center(
-                child: Text(
-                  'Filter & Sort',
+                const SizedBox(height: 16),
+                Center(
+                  child: Text(
+                    'Filter & Sort',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.inkText(ctx),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // PRICE RANGE (₹/HR)
+                Text(
+                  'PRICE RANGE (₹/HR)',
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 20,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.ink,
+                    color: AppTheme.subText(ctx),
+                    letterSpacing: 0.6,
                   ),
                 ),
-              ),
-              const SizedBox(height: 22),
-
-              // PRICE RANGE (₹/HR)
-              Text(
-                'PRICE RANGE (₹/HR)',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textSecondary,
-                  letterSpacing: 0.6,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: TextField(
-                        controller: minCtrl,
-                        keyboardType: TextInputType.number,
-                        style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.ink),
-                        decoration: InputDecoration(
-                          hintText: 'Min',
-                          hintStyle: GoogleFonts.plusJakartaSans(color: AppTheme.textSecondary),
-                          filled: true,
-                          fillColor: AppTheme.bgScaffold,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: AppTheme.yellow, width: 1.6),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: TextField(
+                          controller: minCtrl,
+                          keyboardType: TextInputType.number,
+                          style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.inkText(ctx)),
+                          decoration: InputDecoration(
+                            hintText: 'Min',
+                            hintStyle: GoogleFonts.plusJakartaSans(color: AppTheme.subText(ctx)),
+                            filled: true,
+                            fillColor: AppTheme.mutedSurface(ctx),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: isDark ? const Color(0xFF2F3542) : const Color(0xFFD1D5DB)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: AppTheme.yellow, width: 1.6),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('-', style: TextStyle(fontSize: 18, color: AppTheme.textSecondary)),
-                  ),
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: TextField(
-                        controller: maxCtrl,
-                        keyboardType: TextInputType.number,
-                        style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.ink),
-                        decoration: InputDecoration(
-                          hintText: 'Max',
-                          hintStyle: GoogleFonts.plusJakartaSans(color: AppTheme.textSecondary),
-                          filled: true,
-                          fillColor: AppTheme.bgScaffold,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text('-', style: TextStyle(fontSize: 18, color: AppTheme.subText(ctx))),
+                    ),
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: TextField(
+                          controller: maxCtrl,
+                          keyboardType: TextInputType.number,
+                          style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.inkText(ctx)),
+                          decoration: InputDecoration(
+                            hintText: 'Max',
+                            hintStyle: GoogleFonts.plusJakartaSans(color: AppTheme.subText(ctx)),
+                            filled: true,
+                            fillColor: AppTheme.mutedSurface(ctx),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: isDark ? const Color(0xFF2F3542) : const Color(0xFFD1D5DB)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: AppTheme.yellow, width: 1.6),
+                            ),
                           ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: AppTheme.yellow, width: 1.6),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 18),
+
+                // NEARBY RADIUS
+                Text(
+                  'NEARBY RADIUS',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.subText(ctx),
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <MapEntry<String, double?>>[
+                    const MapEntry('Any', null),
+                    const MapEntry('1 km', 1.0),
+                    const MapEntry('2 km', 2.0),
+                    const MapEntry('5 km', 5.0),
+                    const MapEntry('10 km', 10.0),
+                  ].map((entry) {
+                    final selected = tempRadius == entry.value;
+                    return _FilterOptionPill(
+                      label: entry.key,
+                      selected: selected,
+                      onTap: () => setModalState(() => tempRadius = entry.value),
+                    );
+                  }).toList(),
+                ),
+
+                const SizedBox(height: 18),
+
+                // SORT BY
+                Text(
+                  'SORT BY',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.subText(ctx),
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 8,
+                  children: const [
+                    MapEntry('Default', 'default'),
+                    MapEntry('Price ↑', 'price_asc'),
+                    MapEntry('Price ↓', 'price_desc'),
+                    MapEntry('Rating', 'rating'),
+                  ].map((entry) {
+                    final selected = tempSort == entry.value;
+                    return _FilterOptionPill(
+                      label: entry.key,
+                      selected: selected,
+                      compact: true,
+                      onTap: () => setModalState(() => tempSort = entry.value),
+                    );
+                  }).toList(),
+                ),
+
+                const SizedBox(height: 22),
+
+                // Reset + Apply buttons
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 50,
+                        child: OutlinedButton(
+                          onPressed: () {
+                            setState(() {
+                              _minPrice = null;
+                              _maxPrice = null;
+                              _radiusKm = null;
+                              _sortBy = 'default';
+                              _selectedFilter = 'All';
+                            });
+                            Navigator.pop(ctx);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.subText(ctx),
+                            side: BorderSide(color: isDark ? const Color(0xFF3A4150) : const Color(0xFFD1D5DB)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                          ),
+                          child: Text(
+                            'Reset',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 15.5, fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 22),
-
-              // NEARBY RADIUS
-              Text(
-                'NEARBY RADIUS',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textSecondary,
-                  letterSpacing: 0.6,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <MapEntry<String, double?>>[
-                  const MapEntry('Any', null),
-                  const MapEntry('1 km', 1.0),
-                  const MapEntry('2 km', 2.0),
-                  const MapEntry('5 km', 5.0),
-                  const MapEntry('10 km', 10.0),
-                ].map((entry) {
-                  final selected = tempRadius == entry.value;
-                  return _FilterOptionPill(
-                    label: entry.key,
-                    selected: selected,
-                    onTap: () => setModalState(() => tempRadius = entry.value),
-                  );
-                }).toList(),
-              ),
-
-              const SizedBox(height: 22),
-
-              // SORT BY
-              Text(
-                'SORT BY',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textSecondary,
-                  letterSpacing: 0.6,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: const [
-                  MapEntry('Default', 'default'),
-                  MapEntry('Price ↑', 'price_asc'),
-                  MapEntry('Price ↓', 'price_desc'),
-                  MapEntry('Rating', 'rating'),
-                ].map((entry) {
-                  final selected = tempSort == entry.value;
-                  return _FilterOptionPill(
-                    label: entry.key,
-                    selected: selected,
-                    onTap: () => setModalState(() => tempSort = entry.value),
-                  );
-                }).toList(),
-              ),
-
-              const SizedBox(height: 26),
-
-              // Reset + Apply buttons
-              Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: SizedBox(
-                      height: 50,
-                      child: OutlinedButton(
-                        onPressed: () {
-                          setState(() {
-                            _minPrice = null;
-                            _maxPrice = null;
-                            _radiusKm = null;
-                            _sortBy = 'default';
-                            _selectedFilter = 'All';
-                          });
-                          Navigator.pop(ctx);
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.textSecondary,
-                          side: const BorderSide(color: Color(0xFFD1D5DB)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                        ),
-                        child: Text(
-                          'Reset',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 15.5, fontWeight: FontWeight.w700),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 4,
+                      child: SizedBox(
+                        height: 50,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            setState(() {
+                              _minPrice = double.tryParse(minCtrl.text.trim());
+                              _maxPrice = double.tryParse(maxCtrl.text.trim());
+                              _radiusKm = tempRadius;
+                              _sortBy = tempSort;
+                            });
+                            Navigator.pop(ctx);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.yellow,
+                            foregroundColor: AppTheme.ink,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                          ),
+                          child: Text(
+                            'Apply',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 4,
-                    child: SizedBox(
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          setState(() {
-                            _minPrice = double.tryParse(minCtrl.text.trim());
-                            _maxPrice = double.tryParse(maxCtrl.text.trim());
-                            _radiusKm = tempRadius;
-                            _sortBy = tempSort;
-                          });
-                          Navigator.pop(ctx);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.yellow,
-                          foregroundColor: AppTheme.ink,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                        ),
-                        child: Text(
-                          'Apply',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -489,7 +495,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                   key: widget.tourSearchKey,
                   height: 50,
                   decoration: BoxDecoration(
-                    color: AppTheme.white,
+                    color: AppTheme.surface(context),
                     borderRadius: BorderRadius.circular(28),
                     boxShadow: AppTheme.cardShadow,
                   ),
@@ -497,12 +503,12 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                     controller: _searchCtrl,
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => widget.onOpenMapTab(),
-                    style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.ink),
+                    style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.inkText(context)),
                     decoration: InputDecoration(
                       hintText: 'Search location, area...',
                       hintStyle: GoogleFonts.plusJakartaSans(
                         fontSize: 15,
-                        color: AppTheme.textSecondary,
+                        color: AppTheme.subText(context),
                         fontWeight: FontWeight.w400,
                       ),
                       border: InputBorder.none,
@@ -750,7 +756,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.ink,
+                  color: AppTheme.inkText(context),
                   letterSpacing: -0.4,
                 ),
               ),
@@ -759,7 +765,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.textSecondary,
+                  color: AppTheme.subText(context),
                 ),
               ),
             ],
@@ -857,12 +863,12 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.ink,
+                  color: AppTheme.inkText(context),
                   letterSpacing: -0.3,
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(Icons.info_rounded, size: 17, color: AppTheme.charcoal),
+              Icon(Icons.info_rounded, size: 17, color: AppTheme.inkText(context)),
               const Spacer(),
               GestureDetector(
                 onTap: widget.onOpenMapTab,
@@ -871,7 +877,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.ink,
+                    color: AppTheme.inkText(context),
                   ),
                 ),
               ),
@@ -955,11 +961,11 @@ class _CircleIconButton extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: AppTheme.white,
+          color: AppTheme.surface(context),
           shape: BoxShape.circle,
           boxShadow: AppTheme.cardShadow,
         ),
-        child: Icon(icon, size: 20, color: AppTheme.ink),
+        child: Icon(icon, size: 20, color: AppTheme.inkText(context)),
       ),
     );
   }
@@ -990,7 +996,7 @@ class _FilterChipPill extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.charcoal : AppTheme.white,
+          color: selected ? AppTheme.yellow : AppTheme.surface(context),
           borderRadius: BorderRadius.circular(28),
           boxShadow: AppTheme.cardShadow,
         ),
@@ -1001,10 +1007,10 @@ class _FilterChipPill extends StatelessWidget {
               width: 30,
               height: 30,
               decoration: BoxDecoration(
-                color: selected ? Colors.white.withValues(alpha: 0.14) : iconBg,
+                color: selected ? Colors.black.withValues(alpha: 0.1) : iconBg,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 17, color: iconColor),
+              child: Icon(icon, size: 17, color: selected ? AppTheme.ink : iconColor),
             ),
             const SizedBox(width: 8),
             Text(
@@ -1012,7 +1018,7 @@ class _FilterChipPill extends StatelessWidget {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: selected ? AppTheme.white : AppTheme.ink,
+                color: selected ? AppTheme.ink : AppTheme.inkText(context),
               ),
             ),
           ],
@@ -1045,7 +1051,7 @@ class _TodayMetricCard extends StatelessWidget {
         height: 138,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppTheme.white,
+          color: AppTheme.surface(context),
           borderRadius: BorderRadius.circular(20),
           boxShadow: AppTheme.cardShadow,
         ),
@@ -1067,10 +1073,10 @@ class _TodayMetricCard extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.ink,
+                        color: AppTheme.inkText(context),
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
+                    Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.subText(context)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1110,7 +1116,7 @@ class _NearbyLotCard extends StatelessWidget {
       child: Container(
         width: 230,
         decoration: BoxDecoration(
-          color: AppTheme.white,
+          color: AppTheme.surface(context),
           borderRadius: BorderRadius.circular(20),
           boxShadow: AppTheme.cardShadow,
         ),
@@ -1212,13 +1218,13 @@ class _NearbyLotCard extends StatelessWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.ink,
+                      color: AppTheme.inkText(context),
                     ),
                   ),
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 13, color: AppTheme.textMuted),
+                      Icon(Icons.location_on_outlined, size: 13, color: AppTheme.subText(context)),
                       const SizedBox(width: 3),
                       Expanded(
                         child: Text(
@@ -1229,7 +1235,7 @@ class _NearbyLotCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
-                            color: AppTheme.textSecondary,
+                            color: AppTheme.subText(context),
                           ),
                         ),
                       ),
@@ -1258,7 +1264,7 @@ class _EmptyLotPlaceholder extends StatelessWidget {
         width: isSecondary ? 160 : 230,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFFF0F1F4),
+          color: AppTheme.mutedSurface(context),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
@@ -1284,35 +1290,44 @@ class _EmptyLotPlaceholder extends StatelessWidget {
 class _FilterOptionPill extends StatelessWidget {
   final String label;
   final bool selected;
+  final bool compact;
   final VoidCallback onTap;
 
   const _FilterOptionPill({
     required this.label,
     required this.selected,
+    this.compact = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 13 : 16, vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF141414) : AppTheme.bgScaffold,
+          color: selected
+              ? (isDark ? AppTheme.yellow : const Color(0xFF141414))
+              : AppTheme.mutedSurface(context),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: selected ? const Color(0xFF141414) : const Color(0xFFD1D5DB),
+            color: selected
+                ? (isDark ? AppTheme.yellow : const Color(0xFF141414))
+                : (isDark ? const Color(0xFF3A4150) : const Color(0xFFD1D5DB)),
             width: 1,
           ),
         ),
         child: Text(
           label,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 13.5,
+            fontSize: compact ? 12.8 : 13.5,
             fontWeight: FontWeight.w700,
-            color: selected ? AppTheme.white : AppTheme.textSecondary,
+            color: selected
+                ? (isDark ? AppTheme.ink : AppTheme.white)
+                : AppTheme.subText(context),
           ),
         ),
       ),

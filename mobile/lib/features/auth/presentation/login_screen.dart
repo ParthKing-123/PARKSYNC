@@ -126,7 +126,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.white,
+      backgroundColor: AppTheme.scaffold(context),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 24),
@@ -148,7 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.ink,
+                  color: AppTheme.inkText(context),
                   letterSpacing: -0.4,
                 ),
               ),
@@ -157,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 'Enter your registered mobile number to log in',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 15,
-                  color: AppTheme.textSecondary,
+                  color: AppTheme.subText(context),
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -168,10 +168,10 @@ class _LoginScreenState extends State<LoginScreen> {
               Container(
                 height: 56,
                 decoration: BoxDecoration(
-                  color: AppTheme.white,
+                  color: AppTheme.surface(context),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: _errorText != null ? AppTheme.error : AppTheme.border,
+                    color: _errorText != null ? AppTheme.error : AppTheme.hairline(context),
                     width: 1.3,
                   ),
                 ),
@@ -184,14 +184,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.ink,
+                          color: AppTheme.inkText(context),
                         ),
                       ),
                     ),
                     Container(
                       width: 1,
                       height: 24,
-                      color: AppTheme.border,
+                      color: AppTheme.hairline(context),
                     ),
                     Expanded(
                       child: TextField(
@@ -212,7 +212,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
-                          color: AppTheme.ink,
+                          color: AppTheme.inkText(context),
                         ),
                         decoration: InputDecoration(
                           hintText: 'Enter mobile number',

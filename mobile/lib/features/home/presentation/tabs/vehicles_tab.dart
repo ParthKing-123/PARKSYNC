@@ -35,7 +35,7 @@ class VehiclesTab extends StatelessWidget {
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 28,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.ink,
+                            color: AppTheme.inkText(context),
                             letterSpacing: -0.6,
                           ),
                         ),
@@ -44,7 +44,7 @@ class VehiclesTab extends StatelessWidget {
                           'Manage your registered vehicles',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 15,
-                            color: AppTheme.textSecondary,
+                            color: AppTheme.subText(context),
                           ),
                         ),
                       ],
@@ -81,7 +81,7 @@ class VehiclesTab extends StatelessWidget {
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 17.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.ink,
+                                  color: AppTheme.inkText(context),
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -90,7 +90,7 @@ class VehiclesTab extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 14.5,
-                                  color: AppTheme.textSecondary,
+                                  color: AppTheme.subText(context),
                                 ),
                               ),
                             ],
@@ -106,7 +106,7 @@ class VehiclesTab extends StatelessWidget {
                           return Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: AppTheme.white,
+                              color: AppTheme.surface(context),
                               borderRadius: BorderRadius.circular(18),
                               border: v.isDefault
                                   ? Border.all(color: AppTheme.yellow, width: 1.5)

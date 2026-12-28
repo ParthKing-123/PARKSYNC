@@ -256,9 +256,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final isWhiteTab = _currentTab == 2 || _currentTab == 3;
     final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 80;
+    final isDark = AppTheme.isDark(context);
 
     return Scaffold(
-      backgroundColor: isWhiteTab ? AppTheme.white : AppTheme.bgScaffold,
+      backgroundColor: isDark
+          ? const Color(0xFF0F1115)
+          : (isWhiteTab ? AppTheme.white : AppTheme.bgScaffold),
       extendBody: true,
       resizeToAvoidBottomInset: false,
       body: Stack(

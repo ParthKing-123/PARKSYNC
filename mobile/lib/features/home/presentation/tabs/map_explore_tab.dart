@@ -600,7 +600,7 @@ class _MapExploreTabState extends State<MapExploreTab> {
           child: _showLegend
               ? Container(
                   width: maxLegendWidth,
-                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
                   decoration: BoxDecoration(
                     color: AppTheme.white.withValues(alpha: 0.96),
                     borderRadius: BorderRadius.circular(16),
@@ -612,7 +612,7 @@ class _MapExploreTabState extends State<MapExploreTab> {
                       Row(
                         children: [
                           const _LegendDot(color: AppTheme.success, label: 'Available'),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: 12),
                           const _LegendDot(color: AppTheme.warning, label: 'Full'),
                           const Spacer(),
                           GestureDetector(
@@ -621,8 +621,12 @@ class _MapExploreTabState extends State<MapExploreTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const _LegendDot(color: AppTheme.error, label: 'Close today choose another parking'),
+                      const SizedBox(height: 8),
+                      const _LegendDot(
+                        color: AppTheme.error,
+                        label: 'Close today choose another parking',
+                        expand: true,
+                      ),
                     ],
                   ),
                 )
@@ -707,23 +711,27 @@ class _MapExploreTabState extends State<MapExploreTab> {
 class _LegendDot extends StatelessWidget {
   final Color color;
   final String label;
-  const _LegendDot({required this.color, required this.label});
+  final bool expand;
+  const _LegendDot({required this.color, required this.label, this.expand = false});
 
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: GoogleFonts.plusJakartaSans(
+        fontSize: 11.8,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.textSecondary,
+      ),
+    );
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       children: [
         Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w500,
-            color: AppTheme.textSecondary,
-          ),
-        ),
+        if (expand) Expanded(child: text) else text,
       ],
     );
   }

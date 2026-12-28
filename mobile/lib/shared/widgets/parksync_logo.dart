@@ -174,6 +174,7 @@ class ParkSyncWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     return RichText(
       text: TextSpan(
         style: GoogleFonts.plusJakartaSans(
@@ -182,9 +183,12 @@ class ParkSyncWordmark extends StatelessWidget {
           letterSpacing: -0.6,
           height: 1.1,
         ),
-        children: const [
-          TextSpan(text: 'Park', style: TextStyle(color: AppTheme.ink)),
-          TextSpan(text: 'Sync', style: TextStyle(color: AppTheme.yellow)),
+        children: [
+          TextSpan(
+            text: 'Park',
+            style: TextStyle(color: isDark ? AppTheme.white : AppTheme.ink),
+          ),
+          const TextSpan(text: 'Sync', style: TextStyle(color: AppTheme.yellow)),
         ],
       ),
     );
