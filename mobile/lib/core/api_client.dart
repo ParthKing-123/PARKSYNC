@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiClient {
@@ -8,21 +7,16 @@ class ApiClient {
 
   factory ApiClient() => _instance;
 
+  static const String productionBaseUrl = 'https://parksync-evhr.onrender.com/api';
+
   ApiClient._internal() {
     const envUrl = String.fromEnvironment('API_BASE_URL');
-    String baseUrl;
-    if (envUrl.isNotEmpty) {
-      baseUrl = envUrl;
-    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      baseUrl = 'http://10.0.2.2:5000/api';
-    } else {
-      baseUrl = 'http://localhost:5000/api';
-    }
+    final baseUrl = envUrl.isNotEmpty ? envUrl : productionBaseUrl;
 
     dio = Dio(BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 8),
-      receiveTimeout: const Duration(seconds: 8),
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
       headers: {
         'Cache-Control': 'no-cache, no-store',
         'Pragma': 'no-cache',
