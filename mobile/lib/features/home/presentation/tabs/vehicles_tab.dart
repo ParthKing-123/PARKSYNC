@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/app_strings.dart';
+import '../../../../core/locale_provider.dart';
 import '../../../../core/user_state_service.dart';
 import '../../../../shared/theme/app_theme.dart';
 
@@ -13,9 +15,11 @@ class VehiclesTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: UserStateService.instance,
-      builder: (context, _) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, __) => ListenableBuilder(
+        listenable: UserStateService.instance,
+        builder: (context, _) {
         final vehicles = UserStateService.instance.vehicles;
 
         return Padding(
@@ -31,7 +35,7 @@ class VehiclesTab extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'My Vehicles',
+                          AppStrings.tr('my_vehicles'),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 28,
                             fontWeight: FontWeight.w800,
@@ -41,7 +45,7 @@ class VehiclesTab extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Manage your registered vehicles',
+                          AppStrings.tr('manage_vehicles_sub'),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 15,
                             color: AppTheme.subText(context),
@@ -76,7 +80,7 @@ class VehiclesTab extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'No registered vehicles found.',
+                                AppStrings.tr('no_vehicles'),
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 17.5,
@@ -86,7 +90,7 @@ class VehiclesTab extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Add a vehicle to enable parking spot bookings.',
+                                AppStrings.tr('add_vehicle_hint'),
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 14.5,
@@ -190,6 +194,7 @@ class VehiclesTab extends StatelessWidget {
           ),
         );
       },
+      ),
     );
   }
 }

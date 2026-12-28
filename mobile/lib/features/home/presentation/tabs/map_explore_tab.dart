@@ -4,6 +4,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart' hide Path;
+import '../../../../core/app_strings.dart';
+import '../../../../core/locale_provider.dart';
 import '../../../../core/parking_service.dart';
 import '../../../../shared/theme/app_theme.dart';
 
@@ -331,14 +333,16 @@ class _MapExploreTabState extends State<MapExploreTab> {
       _pinLocation.longitude,
     );
     final nearLabel = distanceKm < 0.25
-        ? 'PARKING NEAR · AT YOUR LOCATION'
-        : 'PARKING NEAR · ${distanceKm.toStringAsFixed(1)} KM FROM YOU';
+        ? AppStrings.tr('parking_near_you')
+        : AppStrings.tr('parking_near_dist').replaceAll('{km}', distanceKm.toStringAsFixed(1));
 
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final controlsBottom = bottomInset + 96.0;
     final maxLegendWidth = (MediaQuery.of(context).size.width - 96.0).clamp(180.0, 276.0);
 
-    return Stack(
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, __) => Stack(
       children: [
         // ── Full-screen Dark Open-Source Map ────────────────────────────
         FlutterMap(
@@ -479,7 +483,7 @@ class _MapExploreTabState extends State<MapExploreTab> {
                     onChanged: _onSearchChanged,
                     style: GoogleFonts.plusJakartaSans(fontSize: 15.5, color: AppTheme.ink),
                     decoration: InputDecoration(
-                      hintText: 'Search parking location...',
+                      hintText: AppStrings.tr('search_map'),
                       hintStyle: GoogleFonts.plusJakartaSans(
                         fontSize: 15.5,
                         color: AppTheme.textSecondary,
@@ -611,9 +615,9 @@ class _MapExploreTabState extends State<MapExploreTab> {
                     children: [
                       Row(
                         children: [
-                          const _LegendDot(color: AppTheme.success, label: 'Available'),
+                          _LegendDot(color: AppTheme.success, label: AppStrings.tr('available')),
                           const SizedBox(width: 12),
-                          const _LegendDot(color: AppTheme.warning, label: 'Full'),
+                          _LegendDot(color: AppTheme.warning, label: AppStrings.tr('full')),
                           const Spacer(),
                           GestureDetector(
                             onTap: () => setState(() => _showLegend = false),
@@ -622,9 +626,9 @@ class _MapExploreTabState extends State<MapExploreTab> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      const _LegendDot(
+                      _LegendDot(
                         color: AppTheme.error,
-                        label: 'Close today choose another parking',
+                        label: AppStrings.tr('closed_today'),
                         expand: true,
                       ),
                     ],
@@ -704,6 +708,7 @@ class _MapExploreTabState extends State<MapExploreTab> {
           ),
         ),
       ],
+      ),
     );
   }
 }

@@ -152,13 +152,17 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = AppTheme.scaffold(context);
+    final surface = AppTheme.surface(context);
+    final ink = AppTheme.inkText(context);
+    final sub = AppTheme.subText(context);
     return Scaffold(
-      backgroundColor: AppTheme.bgScaffold,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: AppTheme.bgScaffold,
+        backgroundColor: bg,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.ink),
+          icon: Icon(Icons.arrow_back_rounded, color: ink),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -173,7 +177,7 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 21,
             fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
+            color: ink,
             letterSpacing: -0.4,
           ),
         ),
@@ -189,7 +193,7 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
                   decoration: BoxDecoration(
-                    color: AppTheme.white,
+                    color: surface,
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: AppTheme.cardShadow,
                   ),
@@ -201,7 +205,7 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.ink,
+                          color: ink,
                           letterSpacing: -0.4,
                         ),
                       ),
@@ -210,11 +214,11 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
                         'Enter details below to add a car to your profile',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 14,
-                          color: AppTheme.textSecondary,
+                          color: sub,
                         ),
                       ),
                       const SizedBox(height: 18),
-                      const Divider(color: AppTheme.borderLight, height: 1),
+                      Divider(color: AppTheme.hairline(context), height: 1),
                       const SizedBox(height: 20),
 
                       // Make (Brand)
@@ -426,7 +430,7 @@ class _FieldLabel extends StatelessWidget {
       style: GoogleFonts.plusJakartaSans(
         fontSize: 14.5,
         fontWeight: FontWeight.w700,
-        color: AppTheme.ink,
+        color: AppTheme.inkText(context),
       ),
     );
   }
@@ -453,7 +457,7 @@ class _SoftInput extends StatelessWidget {
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F4F6),
+        color: AppTheme.mutedSurface(context),
         borderRadius: BorderRadius.circular(12),
       ),
       alignment: Alignment.center,
@@ -465,13 +469,13 @@ class _SoftInput extends StatelessWidget {
         style: GoogleFonts.plusJakartaSans(
           fontSize: 15.5,
           fontWeight: FontWeight.w500,
-          color: AppTheme.ink,
+          color: AppTheme.inkText(context),
         ),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: GoogleFonts.plusJakartaSans(
             fontSize: 15,
-            color: AppTheme.textSecondary,
+            color: AppTheme.subText(context),
             fontWeight: FontWeight.w400,
           ),
           border: InputBorder.none,

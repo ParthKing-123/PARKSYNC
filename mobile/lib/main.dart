@@ -12,6 +12,7 @@ import 'shared/widgets/mobile_frame.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initThemeMode();
+  await initAppLocale();
   await UserStateService.instance.init();
   runApp(const ParkSyncApp());
 }

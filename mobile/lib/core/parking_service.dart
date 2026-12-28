@@ -164,11 +164,80 @@ class ParkingService {
 
   static double _deg2rad(double deg) => deg * (math.pi / 180.0);
 
+  /// Ready-to-use demo parking bays around Kolhapur so the map & Home screen
+  /// always show realistic interactive slots when the DB has no listings yet.
+  static List<ParkingLotItem> defaultSampleSpaces() => const [
+        ParkingLotItem(
+          id: 'demo_rankala_plaza',
+          name: 'Rankala Lake Plaza Parking',
+          area: 'Rankala Lake',
+          city: 'Kolhapur',
+          address: 'Phulewadi Rankala Rd, Near Padpath, Kolhapur',
+          latitude: 16.6928,
+          longitude: 74.2122,
+          pricePerHour: 30,
+          totalBays: 6,
+          availableBays: 4,
+          covered: true,
+          cctv: true,
+          security: true,
+          hasEv: false,
+          isOpenNow: true,
+          status: 'available',
+          spaceType: 'Covered',
+          hostName: 'Rankala Plaza Host',
+          rating: 4.8,
+        ),
+        ParkingLotItem(
+          id: 'demo_tarabai_ev',
+          name: 'Tarabai Park EV Hub',
+          area: 'Shivaji Peth',
+          city: 'Kolhapur',
+          address: 'Near Netaji Chowk, Tarabai Rd, Kolhapur',
+          latitude: 16.7016,
+          longitude: 74.2226,
+          pricePerHour: 50,
+          totalBays: 4,
+          availableBays: 2,
+          covered: true,
+          cctv: true,
+          security: true,
+          hasEv: true,
+          isOpenNow: true,
+          status: 'available',
+          spaceType: 'Covered · EV',
+          hostName: 'ParkSync Verified Host',
+          rating: 4.6,
+        ),
+        ParkingLotItem(
+          id: 'demo_gangavesh_bay',
+          name: 'Gangavesh SafePark Bay',
+          area: 'Gangavesh',
+          city: 'Kolhapur',
+          address: 'Main Station Rd, Gangavesh, Kolhapur',
+          latitude: 16.7052,
+          longitude: 74.2180,
+          pricePerHour: 40,
+          totalBays: 3,
+          availableBays: 0,
+          covered: false,
+          cctv: true,
+          security: true,
+          hasEv: false,
+          isOpenNow: true,
+          status: 'full',
+          spaceType: 'Open',
+          hostName: 'SafePark Kolhapur',
+          rating: 4.4,
+        ),
+      ];
+
   /// Fetch real parking spaces from the backend API.
+  /// Falls back to realistic sample bays if the database has no active spaces yet.
   static Future<List<ParkingLotItem>> fetchSpaces({LatLng? near}) async {
     try {
       final response = await ApiClient().dio.get('/parking');
-      if (response.data is List) {
+      if (response.data is List && (response.data as List).isNotEmpty) {
         final items = (response.data as List)
             .map((e) => ParkingLotItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
@@ -182,12 +251,21 @@ class ParkingService {
     } catch (e) {
       debugPrint('[ParkingService] Backend /parking fetch error: $e');
     }
-    return [];
+    final fallback = defaultSampleSpaces();
+    if (near != null) {
+      final withDist = fallback.map((i) => i.withDistanceFrom(near)).toList();
+      withDist.sort((a, b) => (a.distanceKm ?? 999).compareTo(b.distanceKm ?? 999));
+      return withDist;
+    }
+    return fallback;
   }
 
   /// Fetch a single parking space by ID.
   static Future<ParkingLotItem?> fetchSpaceById(String id) async {
     if (id.isEmpty) return null;
+    for (final sample in defaultSampleSpaces()) {
+      if (sample.id == id) return sample;
+    }
     try {
       final response = await ApiClient().dio.get('/parking/single/$id');
       if (response.data is Map) {

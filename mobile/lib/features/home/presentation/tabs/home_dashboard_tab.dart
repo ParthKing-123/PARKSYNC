@@ -4,10 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../../core/app_strings.dart';
+import '../../../../core/locale_provider.dart';
 import '../../../../core/parking_service.dart';
+import '../../../../core/theme_provider.dart';
 import '../../../../core/user_state_service.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/parksync_logo.dart';
+import '../../../../shared/widgets/parksync_toast.dart';
 
 class HomeDashboardTab extends StatefulWidget {
   final List<ParkingLotItem> spots;
@@ -55,8 +59,8 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
   String _selectedFilter = 'All';
   double? _minPrice;
   double? _maxPrice;
-  double? _radiusKm; // null = Any
-  String _sortBy = 'default'; // 'default' | 'price_asc' | 'price_desc' | 'rating'
+  double? _radiusKm;
+  String _sortBy = 'default';
 
   @override
   void didUpdateWidget(covariant HomeDashboardTab oldWidget) {
@@ -117,55 +121,255 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
     return list;
   }
 
-  void _showContactSheet() {
-    showModalBottomSheet(
+  /// Exact "Contact Vehicle Owner" centered dialog with Call Owner + Call Nominee
+  void _showContactOwnerDialog() {
+    final plateCtrl = TextEditingController();
+    showDialog(
       context: context,
-      backgroundColor: AppTheme.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(color: AppTheme.border, borderRadius: BorderRadius.circular(2)),
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (ctx) {
+        final isDark = AppTheme.isDark(ctx);
+        String? statusMessage;
+        bool statusError = false;
+
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            void triggerCallNominee() {
+              final state = UserStateService.instance;
+              final nomName = state.emergencyContactName;
+              final nomPhone = state.emergencyContactPhone;
+              if (nomPhone.isEmpty) {
+                Navigator.pop(ctx);
+                context.push('/edit-profile');
+                ParkSyncToast.show(
+                  context,
+                  message: 'Add a Nominee in Edit Profile first.',
+                  isError: true,
+                );
+                return;
+              }
+              final plate = plateCtrl.text.trim().toUpperCase();
+              final label = nomName.isNotEmpty ? nomName : 'Emergency Nominee';
+              UserStateService.instance.addNotification(
+                'Emergency Alert Sent to $label',
+                'Masked emergency call & alert initiated${plate.isNotEmpty ? " for $plate" : ""}.',
+              );
+              Navigator.pop(ctx);
+              ParkSyncToast.show(
+                context,
+                message: 'Calling $label privately...',
+              );
+            }
+
+            void triggerCallOwner() {
+              final plate = plateCtrl.text.trim().toUpperCase();
+              if (plate.length < 6) {
+                setDialogState(() {
+                  statusError = true;
+                  statusMessage = 'Enter a valid license plate (e.g. MH12AB1234).';
+                });
+                return;
+              }
+              UserStateService.instance.addNotification(
+                'Owner Call Initiated',
+                'Masked privacy call requested for vehicle $plate.',
+              );
+              Navigator.pop(ctx);
+              ParkSyncToast.show(
+                context,
+                message: 'Connecting to owner of $plate...',
+              );
+            }
+
+            return Dialog(
+              backgroundColor: AppTheme.surface(ctx),
+              insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, right: 10),
+                          child: Icon(Icons.call_rounded, size: 22, color: Colors.blue.shade600),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AppStrings.tr('contact_owner_title'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 18.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.inkText(ctx),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                AppStrings.tr('contact_owner_sub'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.8,
+                                  color: AppTheme.subText(ctx),
+                                  height: 1.3,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => Navigator.pop(ctx),
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: AppTheme.mutedSurface(ctx),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.close_rounded, size: 17, color: AppTheme.inkText(ctx)),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Search plate bar
+                    Container(
+                      height: 48,
+                      padding: const EdgeInsets.only(left: 16, right: 5),
+                      decoration: BoxDecoration(
+                        color: AppTheme.mutedSurface(ctx),
+                        borderRadius: BorderRadius.circular(26),
+                        border: Border.all(color: AppTheme.hairline(ctx)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: plateCtrl,
+                              textCapitalization: TextCapitalization.characters,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.inkText(ctx),
+                              ),
+                              decoration: InputDecoration(
+                                hintText: AppStrings.tr('search_plate_hint'),
+                                hintStyle: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13.5,
+                                  color: AppTheme.subText(ctx),
+                                ),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: triggerCallOwner,
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: isDark ? AppTheme.yellow : const Color(0xFF141824),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.search_rounded,
+                                size: 19,
+                                color: isDark ? AppTheme.ink : AppTheme.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    if (statusMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        statusMessage!,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: statusError ? AppTheme.error : AppTheme.success,
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 16),
+
+                    // Two Action Cards: Call Owner & Call Nominee
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _ContactActionCard(
+                            icon: Icons.call_rounded,
+                            iconColor: const Color(0xFFD97706),
+                            iconBg: isDark ? const Color(0xFF3A3014) : const Color(0xFFFFF0C2),
+                            cardBg: isDark ? const Color(0xFF252116) : const Color(0xFFFFFAEB),
+                            buttonBg: isDark ? const Color(0xFF3D3418) : const Color(0xFFFFF0C2),
+                            buttonTextColor: isDark ? AppTheme.yellow : const Color(0xFFB45309),
+                            title: AppStrings.tr('call_owner'),
+                            subtitle: AppStrings.tr('parked_no_parking'),
+                            buttonLabel: AppStrings.tr('call_now'),
+                            onTap: triggerCallOwner,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _ContactActionCard(
+                            icon: Icons.phone_callback_rounded,
+                            iconColor: const Color(0xFFDC2626),
+                            iconBg: isDark ? const Color(0xFF3B1B20) : const Color(0xFFFCE2E6),
+                            cardBg: isDark ? const Color(0xFF26181B) : const Color(0xFFFFF4F6),
+                            buttonBg: isDark ? const Color(0xFF3D1C22) : const Color(0xFFFCE2E6),
+                            buttonTextColor: const Color(0xFFEF4444),
+                            title: AppStrings.tr('call_nominee'),
+                            subtitle: AppStrings.tr('accident_emergency'),
+                            buttonLabel: AppStrings.tr('call_now'),
+                            onTap: triggerCallNominee,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // Privacy note
+                    Row(
+                      children: [
+                        Icon(Icons.lock_rounded, size: 14, color: AppTheme.subText(ctx)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            AppStrings.tr('privacy_note'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.8,
+                              color: AppTheme.subText(ctx),
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'ParkSync Support',
-              style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.ink),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Need help with a booking, entry gate, or payment?',
-              style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 18),
-            const _SupportRow(icon: Icons.call_outlined, title: '24/7 Helpline', value: '+91 98765 43210'),
-            const SizedBox(height: 12),
-            const _SupportRow(icon: Icons.mail_outline_rounded, title: 'Email Support', value: 'support@parksync.in'),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  context.push('/faqs');
-                },
-                child: const Text('Browse FAQs'),
-              ),
-            ),
-          ],
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -188,12 +392,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
           final bottomSafe = MediaQuery.of(ctx).padding.bottom;
           final keyboardInset = MediaQuery.of(ctx).viewInsets.bottom;
           return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              22,
-              12,
-              22,
-              keyboardInset + bottomSafe + 24,
-            ),
+            padding: EdgeInsets.fromLTRB(22, 12, 22, keyboardInset + bottomSafe + 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,7 +410,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                 const SizedBox(height: 16),
                 Center(
                   child: Text(
-                    'Filter & Sort',
+                    AppStrings.tr('filter_sort'),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -221,9 +420,8 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                 ),
                 const SizedBox(height: 20),
 
-                // PRICE RANGE (₹/HR)
                 Text(
-                  'PRICE RANGE (₹/HR)',
+                  AppStrings.tr('price_range'),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -242,7 +440,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                           keyboardType: TextInputType.number,
                           style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.inkText(ctx)),
                           decoration: InputDecoration(
-                            hintText: 'Min',
+                            hintText: AppStrings.tr('min'),
                             hintStyle: GoogleFonts.plusJakartaSans(color: AppTheme.subText(ctx)),
                             filled: true,
                             fillColor: AppTheme.mutedSurface(ctx),
@@ -271,7 +469,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                           keyboardType: TextInputType.number,
                           style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.inkText(ctx)),
                           decoration: InputDecoration(
-                            hintText: 'Max',
+                            hintText: AppStrings.tr('max'),
                             hintStyle: GoogleFonts.plusJakartaSans(color: AppTheme.subText(ctx)),
                             filled: true,
                             fillColor: AppTheme.mutedSurface(ctx),
@@ -293,9 +491,8 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
 
                 const SizedBox(height: 18),
 
-                // NEARBY RADIUS
                 Text(
-                  'NEARBY RADIUS',
+                  AppStrings.tr('nearby_radius'),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -308,16 +505,15 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                   spacing: 8,
                   runSpacing: 8,
                   children: <MapEntry<String, double?>>[
-                    const MapEntry('Any', null),
+                    MapEntry(AppStrings.tr('any'), null),
                     const MapEntry('1 km', 1.0),
                     const MapEntry('2 km', 2.0),
                     const MapEntry('5 km', 5.0),
                     const MapEntry('10 km', 10.0),
                   ].map((entry) {
-                    final selected = tempRadius == entry.value;
                     return _FilterOptionPill(
                       label: entry.key,
-                      selected: selected,
+                      selected: tempRadius == entry.value,
                       onTap: () => setModalState(() => tempRadius = entry.value),
                     );
                   }).toList(),
@@ -325,9 +521,8 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
 
                 const SizedBox(height: 18),
 
-                // SORT BY
                 Text(
-                  'SORT BY',
+                  AppStrings.tr('sort_by'),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -339,16 +534,15 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                 Wrap(
                   spacing: 7,
                   runSpacing: 8,
-                  children: const [
-                    MapEntry('Default', 'default'),
-                    MapEntry('Price ↑', 'price_asc'),
-                    MapEntry('Price ↓', 'price_desc'),
-                    MapEntry('Rating', 'rating'),
+                  children: [
+                    MapEntry(AppStrings.tr('default'), 'default'),
+                    MapEntry(AppStrings.tr('price_asc'), 'price_asc'),
+                    MapEntry(AppStrings.tr('price_desc'), 'price_desc'),
+                    MapEntry(AppStrings.tr('rating'), 'rating'),
                   ].map((entry) {
-                    final selected = tempSort == entry.value;
                     return _FilterOptionPill(
                       label: entry.key,
-                      selected: selected,
+                      selected: tempSort == entry.value,
                       compact: true,
                       onTap: () => setModalState(() => tempSort = entry.value),
                     );
@@ -357,7 +551,6 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
 
                 const SizedBox(height: 22),
 
-                // Reset + Apply buttons
                 Row(
                   children: [
                     Expanded(
@@ -381,7 +574,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
                           ),
                           child: Text(
-                            'Reset',
+                            AppStrings.tr('reset'),
                             style: GoogleFonts.plusJakartaSans(fontSize: 15.5, fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -409,7 +602,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
                           ),
                           child: Text(
-                            'Apply',
+                            AppStrings.tr('apply'),
                             style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
                           ),
                         ),
@@ -427,519 +620,659 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredSpots;
-    final dateStr = DateFormat('EEEE, MMM d').format(DateTime.now());
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, __) {
+        final filtered = _filteredSpots;
+        final dateStr = DateFormat('EEEE, MMM d').format(DateTime.now());
+        final isDark = AppTheme.isDark(context);
 
-    return RefreshIndicator(
-      color: AppTheme.ink,
-      backgroundColor: AppTheme.yellow,
-      onRefresh: () async => widget.onRefresh(),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
-        children: [
-          // ── Header: ParkSync + Phone & Notification Icons ────────────
-          Row(
+        return RefreshIndicator(
+          color: AppTheme.ink,
+          backgroundColor: AppTheme.yellow,
+          onRefresh: () async => widget.onRefresh(),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
             children: [
-              const ParkSyncWordmark(fontSize: 27),
-              const Spacer(),
+              // ── Header: ParkSync + Dark Mode, Language, Call, Bell ────
               Row(
-                key: widget.tourHeaderActionsKey,
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _CircleIconButton(
-                    icon: Icons.call_outlined,
-                    onTap: _showContactSheet,
+                  const ParkSyncWordmark(fontSize: 25),
+                  const Spacer(),
+                  Row(
+                    key: widget.tourHeaderActionsKey,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Small Dark/Light Night Icon
+                      ValueListenableBuilder<ThemeMode>(
+                        valueListenable: appThemeMode,
+                        builder: (context, mode, _) => _CircleIconButton(
+                          icon: mode == ThemeMode.dark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_outlined,
+                          size: 38,
+                          iconSize: 18,
+                          onTap: toggleThemeMode,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      // Language Icon (EN / HI / MR)
+                      _CircleIconButton(
+                        icon: Icons.translate_rounded,
+                        size: 38,
+                        iconSize: 18,
+                        onTap: () => showLanguagePickerSheet(context),
+                      ),
+                      const SizedBox(width: 7),
+                      // Call Vehicle Owner / Nominee
+                      _CircleIconButton(
+                        icon: Icons.call_outlined,
+                        size: 38,
+                        iconSize: 18,
+                        onTap: _showContactOwnerDialog,
+                      ),
+                      const SizedBox(width: 7),
+                      // Notifications Bell
+                      ListenableBuilder(
+                        listenable: UserStateService.instance,
+                        builder: (context, _) {
+                          final unread = UserStateService.instance.unreadNotificationCount;
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              _CircleIconButton(
+                                icon: Icons.notifications_outlined,
+                                size: 38,
+                                iconSize: 19,
+                                onTap: () => context.push('/notifications'),
+                              ),
+                              if (unread > 0)
+                                Positioned(
+                                  right: 5,
+                                  top: 5,
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: AppTheme.error,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              // ── Search Row + Filter Sliders Button ───────────────────────
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      key: widget.tourSearchKey,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface(context),
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: AppTheme.cardShadow,
+                      ),
+                      child: TextField(
+                        controller: _searchCtrl,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => widget.onOpenMapTab(),
+                        style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.inkText(context)),
+                        decoration: InputDecoration(
+                          hintText: AppStrings.tr('search_location'),
+                          hintStyle: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            color: AppTheme.subText(context),
+                            fontWeight: FontWeight.w400,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                          suffixIcon: _searchCtrl.text.isNotEmpty
+                              ? IconButton(
+                                  icon: Icon(Icons.close_rounded, size: 18, color: AppTheme.subText(context)),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() {});
+                                  },
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 10),
-                  ListenableBuilder(
-                    listenable: UserStateService.instance,
-                    builder: (context, _) {
-                      final unread = UserStateService.instance.unreadNotificationCount;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          _CircleIconButton(
-                            icon: Icons.notifications_outlined,
-                            onTap: () => context.push('/notifications'),
-                          ),
-                          if (unread > 0)
-                            Positioned(
-                              right: 6,
-                              top: 6,
-                              child: Container(
-                                width: 9,
-                                height: 9,
-                                decoration: const BoxDecoration(
-                                  color: AppTheme.error,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
+                  Container(
+                    key: widget.tourFilterKey,
+                    child: _CircleIconButton(
+                      icon: Icons.tune_rounded,
+                      size: 48,
+                      onTap: _showFilterSheet,
+                    ),
                   ),
                 ],
               ),
-            ],
-          ),
 
-          const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-          // ── Search Row + Filter Sliders Button ───────────────────────
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  key: widget.tourSearchKey,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface(context),
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: AppTheme.cardShadow,
-                  ),
-                  child: TextField(
-                    controller: _searchCtrl,
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (_) => widget.onOpenMapTab(),
-                    style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.inkText(context)),
-                    decoration: InputDecoration(
-                      hintText: 'Search location, area...',
-                      hintStyle: GoogleFonts.plusJakartaSans(
-                        fontSize: 15,
-                        color: AppTheme.subText(context),
-                        fontWeight: FontWeight.w400,
-                      ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                      suffixIcon: _searchCtrl.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 18, color: AppTheme.textMuted),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                setState(() {});
-                              },
-                            )
-                          : null,
+              // ── Horizontal Filter Chips Row ──────────────────────────────
+              SizedBox(
+                key: widget.tourChipsKey,
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  children: [
+                    _FilterChipPill(
+                      label: AppStrings.tr('all'),
+                      selected: _selectedFilter == 'All',
+                      icon: Icons.grid_view_rounded,
+                      iconColor: AppTheme.allBlue,
+                      iconBg: const Color(0xFF1F2937),
+                      onTap: () => setState(() => _selectedFilter = 'All'),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    _FilterChipPill(
+                      label: AppStrings.tr('ev'),
+                      selected: _selectedFilter == 'EV',
+                      icon: Icons.bolt_rounded,
+                      iconColor: AppTheme.evPink,
+                      iconBg: isDark ? const Color(0xFF3A1C2F) : AppTheme.evPinkSoft,
+                      onTap: () => setState(() => _selectedFilter = 'EV'),
+                    ),
+                    const SizedBox(width: 10),
+                    _FilterChipPill(
+                      label: AppStrings.tr('nearby'),
+                      selected: _selectedFilter == 'Nearby',
+                      icon: Icons.location_on_outlined,
+                      iconColor: AppTheme.success,
+                      iconBg: isDark ? const Color(0xFF123026) : AppTheme.successSoft,
+                      onTap: () => setState(() => _selectedFilter = 'Nearby'),
+                    ),
+                    const SizedBox(width: 10),
+                    _FilterChipPill(
+                      label: AppStrings.tr('camera_security'),
+                      selected: _selectedFilter == 'Camera Security',
+                      icon: Icons.videocam_rounded,
+                      iconColor: AppTheme.error,
+                      iconBg: isDark ? const Color(0xFF3B1A1D) : AppTheme.errorSoft,
+                      onTap: () => setState(() => _selectedFilter = 'Camera Security'),
+                    ),
+                    const SizedBox(width: 10),
+                    _FilterChipPill(
+                      label: AppStrings.tr('open_now'),
+                      selected: _selectedFilter == 'Open Now',
+                      icon: Icons.access_time_filled_rounded,
+                      iconColor: AppTheme.warning,
+                      iconBg: isDark ? const Color(0xFF3B2D12) : AppTheme.warningSoft,
+                      onTap: () => setState(() => _selectedFilter = 'Open Now'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Container(
-                key: widget.tourFilterKey,
-                child: _CircleIconButton(
-                  icon: Icons.tune_rounded,
-                  size: 48,
-                  onTap: _showFilterSheet,
-                ),
-              ),
-            ],
-          ),
 
-          const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
-          // ── Horizontal Filter Chips Row ──────────────────────────────
-          SizedBox(
-            key: widget.tourChipsKey,
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              children: [
-                _FilterChipPill(
-                  label: 'All',
-                  selected: _selectedFilter == 'All',
-                  icon: Icons.grid_view_rounded,
-                  iconColor: AppTheme.allBlue,
-                  iconBg: const Color(0xFF1F2937),
-                  onTap: () => setState(() => _selectedFilter = 'All'),
-                ),
-                const SizedBox(width: 10),
-                _FilterChipPill(
-                  label: 'EV',
-                  selected: _selectedFilter == 'EV',
-                  icon: Icons.bolt_rounded,
-                  iconColor: AppTheme.evPink,
-                  iconBg: AppTheme.evPinkSoft,
-                  onTap: () => setState(() => _selectedFilter = 'EV'),
-                ),
-                const SizedBox(width: 10),
-                _FilterChipPill(
-                  label: 'Nearby',
-                  selected: _selectedFilter == 'Nearby',
-                  icon: Icons.location_on_outlined,
-                  iconColor: AppTheme.success,
-                  iconBg: AppTheme.successSoft,
-                  onTap: () => setState(() => _selectedFilter = 'Nearby'),
-                ),
-                const SizedBox(width: 10),
-                _FilterChipPill(
-                  label: 'Camera Security',
-                  selected: _selectedFilter == 'Camera Security',
-                  icon: Icons.videocam_rounded,
-                  iconColor: AppTheme.error,
-                  iconBg: AppTheme.errorSoft,
-                  onTap: () => setState(() => _selectedFilter = 'Camera Security'),
-                ),
-                const SizedBox(width: 10),
-                _FilterChipPill(
-                  label: 'Open Now',
-                  selected: _selectedFilter == 'Open Now',
-                  icon: Icons.access_time_filled_rounded,
-                  iconColor: AppTheme.warning,
-                  iconBg: AppTheme.warningSoft,
-                  onTap: () => setState(() => _selectedFilter = 'Open Now'),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // ── Interactive Open-Source Light Map Preview Card ───────────
-          ClipRRect(
-            key: widget.tourMapCardKey,
-            borderRadius: BorderRadius.circular(24),
-            child: SizedBox(
-              height: 186,
-              child: Stack(
-                children: [
-                  FlutterMap(
-                    mapController: _previewMapCtrl,
-                    options: MapOptions(
-                      initialCenter: widget.currentCenter,
-                      initialZoom: 13.8,
-                      interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
-                      onTap: (_, __) => widget.onOpenMapTab(),
-                    ),
+              // ── Interactive Open-Source Map Preview Card ─────────────────
+              ClipRRect(
+                key: widget.tourMapCardKey,
+                borderRadius: BorderRadius.circular(24),
+                child: SizedBox(
+                  height: 186,
+                  child: Stack(
                     children: [
-                      TileLayer(
-                        urlTemplate: ParkingService.lightMapTiles,
-                        userAgentPackageName: 'in.parksync.app',
-                        maxNativeZoom: 19,
-                        maxZoom: 19,
-                      ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: widget.currentCenter,
-                            width: 48,
-                            height: 48,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: AppTheme.charcoalDark,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppTheme.white, width: 3),
-                                boxShadow: AppTheme.floatingShadow,
-                              ),
-                              child: const Icon(
-                                Icons.directions_car_filled_rounded,
-                                color: AppTheme.white,
-                                size: 22,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-
-                  // GPS Active badge (top-left)
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppTheme.white,
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: AppTheme.softPillShadow,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      FlutterMap(
+                        mapController: _previewMapCtrl,
+                        options: MapOptions(
+                          initialCenter: widget.currentCenter,
+                          initialZoom: 13.8,
+                          interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+                          onTap: (_, __) => widget.onOpenMapTab(),
+                        ),
                         children: [
-                          Icon(
-                            Icons.location_on_rounded,
-                            size: 14,
-                            color: widget.gpsActive ? AppTheme.success : AppTheme.warning,
+                          TileLayer(
+                            urlTemplate: isDark ? ParkingService.darkMapTiles : ParkingService.lightMapTiles,
+                            userAgentPackageName: 'in.parksync.app',
+                            maxNativeZoom: isDark ? 16 : 19,
+                            maxZoom: 19,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            widget.gpsActive ? 'GPS Active' : 'Pune Default',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: widget.gpsActive ? AppTheme.success : AppTheme.warning,
+                          if (isDark)
+                            TileLayer(
+                              urlTemplate: ParkingService.darkMapLabels,
+                              userAgentPackageName: 'in.parksync.app',
+                              maxNativeZoom: 16,
+                              maxZoom: 19,
                             ),
+                          MarkerLayer(
+                            markers: [
+                              Marker(
+                                point: widget.currentCenter,
+                                width: 48,
+                                height: 48,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.charcoalDark,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppTheme.white, width: 3),
+                                    boxShadow: AppTheme.floatingShadow,
+                                  ),
+                                  child: const Icon(
+                                    Icons.directions_car_filled_rounded,
+                                    color: AppTheme.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ),
-                  ),
 
-                  // "Find Parking near you ›" floating pill
-                  Positioned(
-                    bottom: 14,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: GestureDetector(
-                        onTap: widget.onOpenMapTab,
+                      Positioned(
+                        top: 12,
+                        left: 12,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
-                            color: AppTheme.white,
-                            borderRadius: BorderRadius.circular(28),
+                            color: AppTheme.surface(context),
+                            borderRadius: BorderRadius.circular(20),
                             boxShadow: AppTheme.softPillShadow,
                           ),
-                          child: RichText(
-                            text: TextSpan(
-                              style: GoogleFonts.plusJakartaSans(fontSize: 14.5),
-                              children: const [
-                                TextSpan(
-                                  text: 'Find Parking ',
-                                  style: TextStyle(color: AppTheme.ink, fontWeight: FontWeight.w800),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.location_on_rounded,
+                                size: 14,
+                                color: widget.gpsActive ? AppTheme.success : AppTheme.warning,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                widget.gpsActive ? AppStrings.tr('gps_active') : AppStrings.tr('default_loc'),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: widget.gpsActive ? AppTheme.success : AppTheme.warning,
                                 ),
-                                TextSpan(
-                                  text: 'near you ›',
-                                  style: TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      Positioned(
+                        bottom: 14,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: GestureDetector(
+                            onTap: widget.onOpenMapTab,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: AppTheme.surface(context),
+                                borderRadius: BorderRadius.circular(28),
+                                boxShadow: AppTheme.softPillShadow,
+                              ),
+                              child: RichText(
+                                text: TextSpan(
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 14.5),
+                                  children: [
+                                    TextSpan(
+                                      text: AppStrings.tr('find_parking'),
+                                      style: TextStyle(color: AppTheme.inkText(context), fontWeight: FontWeight.w800),
+                                    ),
+                                    TextSpan(
+                                      text: AppStrings.tr('near_you'),
+                                      style: TextStyle(color: AppTheme.subText(context), fontWeight: FontWeight.w500),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
 
-                  // Recenter GPS button (bottom-right)
-                  Positioned(
-                    bottom: 12,
-                    right: 12,
-                    child: GestureDetector(
-                      onTap: () {
-                        widget.onRecenterGps();
-                        _previewMapCtrl.move(widget.currentCenter, 14.0);
-                      },
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppTheme.white,
-                          shape: BoxShape.circle,
-                          boxShadow: AppTheme.softPillShadow,
-                        ),
-                        child: const Icon(Icons.near_me_rounded, size: 19, color: AppTheme.ink),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 22),
-
-          // ── Today Section Header ─────────────────────────────────────
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                'Today',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.inkText(context),
-                  letterSpacing: -0.4,
-                ),
-              ),
-              Text(
-                dateStr,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.subText(context),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // ── Two Side-by-Side Metric Cards: Booking & Activity ────────
-          Row(
-            key: widget.tourTodayKey,
-            children: [
-              Expanded(
-                child: _TodayMetricCard(
-                  title: 'Booking',
-                  onTap: widget.onOpenBookingsTab,
-                  body: widget.activeBookingsCount > 0
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'ACTIVE NOW',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textSecondary,
-                                letterSpacing: 0.4,
-                              ),
+                      Positioned(
+                        bottom: 12,
+                        right: 12,
+                        child: GestureDetector(
+                          onTap: () {
+                            widget.onRecenterGps();
+                            _previewMapCtrl.move(widget.currentCenter, 14.0);
+                          },
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppTheme.surface(context),
+                              shape: BoxShape.circle,
+                              boxShadow: AppTheme.softPillShadow,
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${widget.activeBookingsCount} active',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.yellowHover,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Text(
-                          'No active\nbooking found',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.textSecondary,
-                            height: 1.4,
+                            child: Icon(Icons.near_me_rounded, size: 19, color: AppTheme.inkText(context)),
                           ),
-                        ),
-                  artIcon: Icons.calendar_today_outlined,
-                  artColor: const Color(0xFFFDE68A),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _TodayMetricCard(
-                  title: 'Activity',
-                  onTap: widget.onOpenMapTab,
-                  body: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'PARKINGS AROUND',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textSecondary,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${filtered.length} nearby',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.success,
                         ),
                       ),
                     ],
                   ),
-                  artIcon: Icons.bar_chart_rounded,
-                  artColor: const Color(0xFFA7F3D0),
                 ),
               ),
-            ],
-          ),
 
-          const SizedBox(height: 22),
+              const SizedBox(height: 22),
 
-          // ── Nearby Parking Lot Header ────────────────────────────────
-          Row(
-            children: [
-              Text(
-                'Nearby Parking Lot',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.inkText(context),
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Icon(Icons.info_rounded, size: 17, color: AppTheme.inkText(context)),
-              const Spacer(),
-              GestureDetector(
-                onTap: widget.onOpenMapTab,
-                child: Text(
-                  'Timeline >',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.inkText(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // ── Horizontal Parking Lot Cards ─────────────────────────────
-          if (widget.isLoadingSpots)
-            SizedBox(
-              height: 168,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: 2,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (_, __) => Container(
-                  width: 228,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEEEEF0),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-              ),
-            )
-          else if (filtered.isEmpty)
-            SizedBox(
-              height: 158,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
+              // ── Today Section Header ─────────────────────────────────────
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
-                  _EmptyLotPlaceholder(onExploreMap: widget.onOpenMapTab),
-                  const SizedBox(width: 12),
-                  _EmptyLotPlaceholder(onExploreMap: widget.onOpenMapTab, isSecondary: true),
+                  Text(
+                    AppStrings.tr('today'),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.inkText(context),
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  Text(
+                    dateStr,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.subText(context),
+                    ),
+                  ),
                 ],
               ),
-            )
-          else
-            SizedBox(
-              height: 205,
-              child: ListenableBuilder(
-                listenable: UserStateService.instance,
-                builder: (context, _) {
-                  final savedIds = UserStateService.instance.savedLocationIds;
-                  return ListView.separated(
+
+              const SizedBox(height: 12),
+
+              // ── Booking & Activity Metric Cards (Zero Text/Icon Overlap!) ─
+              Row(
+                key: widget.tourTodayKey,
+                children: [
+                  Expanded(
+                    child: _TodayMetricCard(
+                      title: AppStrings.tr('booking'),
+                      onTap: widget.onOpenBookingsTab,
+                      body: widget.activeBookingsCount > 0
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  AppStrings.tr('active_now'),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.subText(context),
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${widget.activeBookingsCount} ${AppStrings.tr('active')}',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.yellow,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              AppStrings.tr('no_active_booking'),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.subText(context),
+                                height: 1.38,
+                              ),
+                            ),
+                      artIcon: Icons.calendar_today_outlined,
+                      artColor: const Color(0xFFFDE68A),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _TodayMetricCard(
+                      title: AppStrings.tr('activity'),
+                      onTap: widget.onOpenMapTab,
+                      body: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            AppStrings.tr('parkings_around'),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.subText(context),
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${filtered.length} ${AppStrings.tr('nearby_count_suffix')}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.success,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      artIcon: Icons.bar_chart_rounded,
+                      artColor: const Color(0xFFA7F3D0),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 22),
+
+              // ── Nearby Parking Lot Header ────────────────────────────────
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            AppStrings.tr('nearby_parking_lot'),
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.inkText(context),
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(Icons.info_rounded, size: 17, color: AppTheme.inkText(context)),
+                      ],
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: widget.onOpenMapTab,
+                    child: Text(
+                      AppStrings.tr('timeline'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.inkText(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 12),
+
+              // ── Horizontal Parking Lot Cards ─────────────────────────────
+              if (widget.isLoadingSpots)
+                SizedBox(
+                  height: 168,
+                  child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: filtered.length,
+                    itemCount: 2,
                     separatorBuilder: (_, __) => const SizedBox(width: 12),
-                    itemBuilder: (context, i) {
-                      final spot = filtered[i];
-                      final isSaved = savedIds.contains(spot.id);
-                      return _NearbyLotCard(
-                        spot: spot,
-                        isSaved: isSaved,
-                        onTap: () => context.push('/parking-detail', extra: spot.id),
-                        onToggleSave: () => UserStateService.instance.toggleSavedLocation(spot.id),
+                    itemBuilder: (_, __) => Container(
+                      width: 228,
+                      decoration: BoxDecoration(
+                        color: AppTheme.mutedSurface(context),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+                )
+              else if (filtered.isEmpty)
+                SizedBox(
+                  height: 158,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      _EmptyLotPlaceholder(onExploreMap: widget.onOpenMapTab),
+                      const SizedBox(width: 12),
+                      _EmptyLotPlaceholder(onExploreMap: widget.onOpenMapTab, isSecondary: true),
+                    ],
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 205,
+                  child: ListenableBuilder(
+                    listenable: UserStateService.instance,
+                    builder: (context, _) {
+                      final savedIds = UserStateService.instance.savedLocationIds;
+                      return ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) {
+                          final spot = filtered[i];
+                          final isSaved = savedIds.contains(spot.id);
+                          return _NearbyLotCard(
+                            spot: spot,
+                            isSaved: isSaved,
+                            onTap: () => context.push('/parking-detail', extra: spot.id),
+                            onToggleSave: () => UserStateService.instance.toggleSavedLocation(spot.id),
+                          );
+                        },
                       );
                     },
-                  );
-                },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ContactActionCard extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final Color cardBg;
+  final Color buttonBg;
+  final Color buttonTextColor;
+  final String title;
+  final String subtitle;
+  final String buttonLabel;
+  final VoidCallback onTap;
+
+  const _ContactActionCard({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.cardBg,
+    required this.buttonBg,
+    required this.buttonTextColor,
+    required this.title,
+    required this.subtitle,
+    required this.buttonLabel,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+            child: Icon(icon, size: 22, color: iconColor),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.inkText(context),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 11.8,
+              color: AppTheme.subText(context),
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 34,
+            child: Material(
+              color: buttonBg,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: onTap,
+                child: Center(
+                  child: Text(
+                    buttonLabel,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: buttonTextColor,
+                    ),
+                  ),
+                ),
               ),
             ),
+          ),
         ],
       ),
     );
@@ -950,8 +1283,14 @@ class _CircleIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final double size;
+  final double iconSize;
 
-  const _CircleIconButton({required this.icon, required this.onTap, this.size = 42});
+  const _CircleIconButton({
+    required this.icon,
+    required this.onTap,
+    this.size = 42,
+    this.iconSize = 20,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -965,7 +1304,7 @@ class _CircleIconButton extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: AppTheme.cardShadow,
         ),
-        child: Icon(icon, size: 20, color: AppTheme.inkText(context)),
+        child: Icon(icon, size: iconSize, color: AppTheme.inkText(context)),
       ),
     );
   }
@@ -1048,40 +1387,53 @@ class _TodayMetricCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        height: 138,
-        padding: const EdgeInsets.all(16),
+        height: 146,
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           color: AppTheme.surface(context),
           borderRadius: BorderRadius.circular(20),
           boxShadow: AppTheme.cardShadow,
         ),
-        child: Stack(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Positioned(
-              right: -6,
-              bottom: -10,
-              child: Icon(artIcon, size: 56, color: artColor.withValues(alpha: 0.7)),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      title,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.inkText(context),
-                      ),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.inkText(context),
                     ),
-                    Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.subText(context)),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                body,
+                Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.subText(context)),
               ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: body,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    artIcon,
+                    size: 32,
+                    color: artColor.withValues(alpha: 0.48),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -1124,7 +1476,6 @@ class _NearbyLotCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Image / Dark Thumbnail Area
             SizedBox(
               height: 124,
               width: double.infinity,
@@ -1190,14 +1541,14 @@ class _NearbyLotCard extends StatelessWidget {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: AppTheme.white,
+                          color: AppTheme.surface(context),
                           shape: BoxShape.circle,
                           boxShadow: AppTheme.softPillShadow,
                         ),
                         child: Icon(
                           isSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                           size: 18,
-                          color: isSaved ? AppTheme.error : AppTheme.ink,
+                          color: isSaved ? AppTheme.error : AppTheme.inkText(context),
                         ),
                       ),
                     ),
@@ -1270,14 +1621,14 @@ class _EmptyLotPlaceholder extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.directions_car_outlined, size: 32, color: AppTheme.textMuted.withValues(alpha: 0.6)),
+            Icon(Icons.directions_car_outlined, size: 32, color: AppTheme.subText(context).withValues(alpha: 0.6)),
             const SizedBox(height: 8),
             Text(
               isSecondary ? 'Tap Map' : 'No lots listed yet',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textSecondary,
+                color: AppTheme.subText(context),
               ),
             ),
           ],
@@ -1330,37 +1681,6 @@ class _FilterOptionPill extends StatelessWidget {
                 : AppTheme.subText(context),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SupportRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String value;
-  const _SupportRow({required this.icon, required this.title, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTheme.bgScaffold,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: AppTheme.ink, size: 20),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppTheme.textSecondary)),
-              Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.ink)),
-            ],
-          ),
-        ],
       ),
     );
   }

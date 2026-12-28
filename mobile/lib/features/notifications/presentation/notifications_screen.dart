@@ -2,25 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import '../../../core/app_strings.dart';
 import '../../../core/user_state_service.dart';
 import '../../../shared/theme/app_theme.dart';
 
-/// Exact "Notifications" screen matching attached screenshot:
-/// - Clean white background
-/// - Top bar: "<" back chevron, centered "Notifications", right overflow menu "⋮"
-/// - Empty state: muted crossed-out bell icon + "No notifications yet"
+/// Exact "Notifications" screen matching attached screenshot (Light & Dark aware)
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final bg = AppTheme.scaffold(context);
+    final surface = AppTheme.surface(context);
+    final ink = AppTheme.inkText(context);
+    final sub = AppTheme.subText(context);
+    final isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.white,
+      backgroundColor: isDark ? bg : AppTheme.white,
       appBar: AppBar(
-        backgroundColor: AppTheme.white,
+        backgroundColor: isDark ? bg : AppTheme.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.chevron_left_rounded, size: 30, color: AppTheme.ink),
+          icon: Icon(Icons.chevron_left_rounded, size: 30, color: ink),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -31,17 +35,17 @@ class NotificationsScreen extends StatelessWidget {
         ),
         centerTitle: true,
         title: Text(
-          'Notifications',
+          AppStrings.tr('notifications'),
           style: GoogleFonts.plusJakartaSans(
             fontSize: 19,
             fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
+            color: ink,
           ),
         ),
         actions: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded, color: AppTheme.ink),
-            color: AppTheme.white,
+            icon: Icon(Icons.more_vert_rounded, color: ink),
+            color: surface,
             onSelected: (value) {
               if (value == 'read') {
                 UserStateService.instance.markAllNotificationsRead();
@@ -69,18 +73,18 @@ class NotificationsScreen extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.notifications_off_outlined,
                       size: 62,
-                      color: Color(0xFF7D7D7D),
+                      color: sub,
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'No notifications yet',
+                      AppStrings.tr('no_notifications'),
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 18,
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF757575),
+                        color: sub,
                       ),
                     ),
                   ],
@@ -98,10 +102,12 @@ class NotificationsScreen extends StatelessWidget {
               return Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: n.read ? AppTheme.bgScaffold : AppTheme.yellowSoft.withValues(alpha: 0.65),
+                  color: n.read
+                      ? surface
+                      : (isDark ? const Color(0xFF2B2514) : AppTheme.yellowSoft.withValues(alpha: 0.65)),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: n.read ? AppTheme.borderLight : AppTheme.yellow.withValues(alpha: 0.45),
+                    color: n.read ? AppTheme.hairline(context) : AppTheme.yellow.withValues(alpha: 0.45),
                   ),
                 ),
                 child: Row(
@@ -111,10 +117,14 @@ class NotificationsScreen extends StatelessWidget {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: n.read ? AppTheme.white : AppTheme.yellow,
+                        color: n.read ? AppTheme.mutedSurface(context) : AppTheme.yellow,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.notifications_active_outlined, size: 19, color: AppTheme.ink),
+                      child: Icon(
+                        Icons.notifications_active_outlined,
+                        size: 19,
+                        color: n.read ? ink : AppTheme.ink,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -126,7 +136,7 @@ class NotificationsScreen extends StatelessWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.ink,
+                              color: ink,
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -134,7 +144,7 @@ class NotificationsScreen extends StatelessWidget {
                             n.body,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13.5,
-                              color: AppTheme.textSecondary,
+                              color: sub,
                               height: 1.4,
                             ),
                           ),
@@ -143,7 +153,7 @@ class NotificationsScreen extends StatelessWidget {
                             DateFormat('MMM d, h:mm a').format(n.timestamp),
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11.5,
-                              color: AppTheme.textMuted,
+                              color: sub,
                             ),
                           ),
                         ],

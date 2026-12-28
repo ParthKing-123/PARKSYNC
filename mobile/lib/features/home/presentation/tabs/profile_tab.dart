@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/app_strings.dart';
+import '../../../../core/locale_provider.dart';
 import '../../../../core/parking_service.dart';
 import '../../../../core/theme_provider.dart';
 import '../../../../core/user_state_service.dart';
@@ -130,9 +132,11 @@ class ProfileTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: UserStateService.instance,
-      builder: (context, _) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, locale, _) => ListenableBuilder(
+        listenable: UserStateService.instance,
+        builder: (context, _) {
         final state = UserStateService.instance;
         final isLoggedIn = state.isLoggedIn;
         Uint8List? avatarBytes;
@@ -142,11 +146,15 @@ class ProfileTab extends StatelessWidget {
           } catch (_) {}
         }
 
+        final langLabel = locale.languageCode == 'hi'
+            ? 'हिन्दी'
+            : (locale.languageCode == 'mr' ? 'मराठी' : 'English');
+
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 118),
           children: [
             Text(
-              'Profile',
+              AppStrings.tr('profile'),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 28,
                 fontWeight: FontWeight.w800,
@@ -199,7 +207,7 @@ class ProfileTab extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Welcome to ParkSync',
+                          AppStrings.tr('welcome_to_parksync'),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13.5,
                             color: AppTheme.subText(context),
@@ -238,26 +246,26 @@ class ProfileTab extends StatelessWidget {
                 children: [
                   _ProfileMenuTile(
                     icon: Icons.description_outlined,
-                    title: 'My Bookings',
-                    subtitle: 'View your past orders',
+                    title: AppStrings.tr('my_bookings'),
+                    subtitle: AppStrings.tr('view_past_orders'),
                     onTap: () => onSwitchTab(2),
                   ),
                   const _TileDivider(),
                   _ProfileMenuTile(
                     icon: Icons.directions_car_outlined,
-                    title: 'Manage Vehicles',
+                    title: AppStrings.tr('manage_vehicles'),
                     onTap: () => onSwitchTab(3),
                   ),
                   const _TileDivider(),
                   _ProfileMenuTile(
                     icon: Icons.favorite_border_rounded,
-                    title: 'Saved Locations',
+                    title: AppStrings.tr('saved_locations'),
                     onTap: () => _showSavedLocationsSheet(context),
                   ),
                   const _TileDivider(),
                   _ProfileMenuTile(
                     icon: Icons.share_outlined,
-                    title: 'Vehicle Sharing',
+                    title: AppStrings.tr('vehicle_sharing'),
                     onTap: () => context.push('/vehicle-sharing'),
                   ),
                 ],
@@ -291,7 +299,7 @@ class ProfileTab extends StatelessWidget {
                             const SizedBox(width: 16),
                             Expanded(
                               child: Text(
-                                'Dark Mode',
+                                AppStrings.tr('dark_mode'),
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w700,
@@ -312,8 +320,15 @@ class ProfileTab extends StatelessWidget {
                   ),
                   const _TileDivider(),
                   _ProfileMenuTile(
+                    icon: Icons.translate_rounded,
+                    title: AppStrings.tr('language'),
+                    subtitle: langLabel,
+                    onTap: () => showLanguagePickerSheet(context),
+                  ),
+                  const _TileDivider(),
+                  _ProfileMenuTile(
                     icon: Icons.call_outlined,
-                    title: 'Contact Us',
+                    title: AppStrings.tr('contact_us'),
                     onTap: () => _showSimpleInfoSheet(
                       context,
                       'Contact ParkSync',
@@ -323,19 +338,19 @@ class ProfileTab extends StatelessWidget {
                   const _TileDivider(),
                   _ProfileMenuTile(
                     icon: Icons.article_outlined,
-                    title: 'Terms & Conditions',
+                    title: AppStrings.tr('terms'),
                     onTap: () => context.push('/privacy-policy', extra: 1),
                   ),
                   const _TileDivider(),
                   _ProfileMenuTile(
                     icon: Icons.verified_user_outlined,
-                    title: 'Privacy Policy',
+                    title: AppStrings.tr('privacy'),
                     onTap: () => context.push('/privacy-policy', extra: 0),
                   ),
                   const _TileDivider(),
                   _ProfileMenuTile(
                     icon: Icons.help_outline_rounded,
-                    title: 'Frequently Asked Questions (FAQ)',
+                    title: AppStrings.tr('faq'),
                     onTap: () => context.push('/faqs'),
                   ),
                   const _TileDivider(),
@@ -365,7 +380,7 @@ class ProfileTab extends StatelessWidget {
                       const Icon(Icons.logout_rounded, color: AppTheme.error, size: 22),
                       const SizedBox(width: 14),
                       Text(
-                        'Log out',
+                        AppStrings.tr('log_out'),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -379,6 +394,7 @@ class ProfileTab extends StatelessWidget {
           ],
         );
       },
+      ),
     );
   }
 }

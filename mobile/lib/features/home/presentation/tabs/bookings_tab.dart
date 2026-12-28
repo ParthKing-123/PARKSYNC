@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/app_strings.dart';
+import '../../../../core/locale_provider.dart';
 import '../../../../shared/theme/app_theme.dart';
 
 /// Exact "My Bookings" screen matching attached screenshots:
@@ -43,13 +45,15 @@ class _BookingsTabState extends State<BookingsTab> {
 
     final list = _showActive ? activeList : historyList;
 
-    return Padding(
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, __) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'My Bookings',
+            AppStrings.tr('my_bookings'),
             style: GoogleFonts.plusJakartaSans(
               fontSize: 28,
               fontWeight: FontWeight.w800,
@@ -71,14 +75,14 @@ class _BookingsTabState extends State<BookingsTab> {
               children: [
                 Expanded(
                   child: _SegmentButton(
-                    label: 'Active',
+                    label: AppStrings.tr('active'),
                     selected: _showActive,
                     onTap: () => setState(() => _showActive = true),
                   ),
                 ),
                 Expanded(
                   child: _SegmentButton(
-                    label: 'History',
+                    label: AppStrings.tr('history'),
                     selected: !_showActive,
                     onTap: () => setState(() => _showActive = false),
                   ),
@@ -110,6 +114,7 @@ class _BookingsTabState extends State<BookingsTab> {
                       ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -185,7 +190,7 @@ class _EmptyBookingsState extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             Text(
-              isActiveTab ? 'No Active Bookings' : 'No History Yet',
+              isActiveTab ? AppStrings.tr('no_active_bookings') : AppStrings.tr('no_history_yet'),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
@@ -196,8 +201,8 @@ class _EmptyBookingsState extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               isActiveTab
-                  ? "You don't have any ongoing or\nupcoming parking sessions."
-                  : 'Your past parking sessions will appear\nhere.',
+                  ? AppStrings.tr('no_active_bookings_desc')
+                  : AppStrings.tr('no_history_desc'),
               textAlign: TextAlign.center,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 15,
@@ -219,7 +224,7 @@ class _EmptyBookingsState extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   child: Text(
-                    'Find Parking Spots',
+                    AppStrings.tr('find_parking_spots'),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w700,
@@ -295,7 +300,7 @@ class _BookingCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             title,
-            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.ink),
+            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.inkText(context)),
           ),
           const SizedBox(height: 4),
           Row(
@@ -303,11 +308,11 @@ class _BookingCard extends StatelessWidget {
             children: [
               Text(
                 timeStr,
-                style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppTheme.textSecondary),
+                style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppTheme.subText(context)),
               ),
               Text(
                 '₹$amount',
-                style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.ink),
+                style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.inkText(context)),
               ),
             ],
           ),

@@ -194,9 +194,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   Container(
                     margin: const EdgeInsets.only(top: 38),
                     width: double.infinity,
-                    decoration: const BoxDecoration(
-                      color: AppTheme.white,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface(context),
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
                     ),
                     child: Column(
                       children: [
@@ -215,9 +215,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
-                                    color: AppTheme.ink,
+                                    color: AppTheme.inkText(context),
                                   ),
-                                  decoration: _outlinedDecoration('Enter your full name'),
+                                  decoration: _outlinedDecoration(context, 'Enter your full name'),
                                 ),
 
                                 const SizedBox(height: 18),
@@ -231,9 +231,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w500,
-                                    color: AppTheme.ink,
+                                    color: AppTheme.inkText(context),
                                   ),
-                                  decoration: _outlinedDecoration('e.g. laura@example.com'),
+                                  decoration: _outlinedDecoration(context, 'e.g. laura@example.com'),
                                 ),
 
                                 const SizedBox(height: 18),
@@ -248,9 +248,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
-                                    color: AppTheme.ink,
+                                    color: AppTheme.inkText(context),
                                   ),
-                                  decoration: _outlinedDecoration('OTP Verified Phone'),
+                                  decoration: _outlinedDecoration(context, 'OTP Verified Phone'),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
@@ -296,8 +296,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 TextField(
                                   controller: _nomineeNameCtrl,
                                   textCapitalization: TextCapitalization.words,
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 15.5, color: AppTheme.ink),
-                                  decoration: _softDecoration('e.g. Ramesh Verma (Parent)'),
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 15.5, color: AppTheme.inkText(context)),
+                                  decoration: _softDecoration(context, 'e.g. Ramesh Verma (Parent)'),
                                 ),
 
                                 const SizedBox(height: 14),
@@ -311,8 +311,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                     FilteringTextInputFormatter.digitsOnly,
                                     LengthLimitingTextInputFormatter(10),
                                   ],
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 15.5, color: AppTheme.ink),
-                                  decoration: _softDecoration('10-digit emergency number'),
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 15.5, color: AppTheme.inkText(context)),
+                                  decoration: _softDecoration(context, '10-digit emergency number'),
                                 ),
 
                                 if (_errorText != null) ...[
@@ -430,19 +430,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  InputDecoration _outlinedDecoration(String hint) => InputDecoration(
+  InputDecoration _outlinedDecoration(BuildContext context, String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: GoogleFonts.plusJakartaSans(fontSize: 15.5, color: AppTheme.textMuted),
+        hintStyle: GoogleFonts.plusJakartaSans(fontSize: 15.5, color: AppTheme.subText(context)),
         filled: true,
-        fillColor: AppTheme.white,
+        fillColor: AppTheme.surface(context),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE5E7EB), width: 1.2),
+          borderSide: BorderSide(color: AppTheme.hairline(context), width: 1.2),
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE5E7EB), width: 1.2),
+          borderSide: BorderSide(color: AppTheme.hairline(context), width: 1.2),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -450,11 +450,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
       );
 
-  InputDecoration _softDecoration(String hint) => InputDecoration(
+  InputDecoration _softDecoration(BuildContext context, String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.textSecondary),
+        hintStyle: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.subText(context)),
         filled: true,
-        fillColor: const Color(0xFFF3F4F6),
+        fillColor: AppTheme.mutedSurface(context),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

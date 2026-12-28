@@ -60,13 +60,18 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = AppTheme.scaffold(context);
+    final surface = AppTheme.surface(context);
+    final ink = AppTheme.inkText(context);
+    final sub = AppTheme.subText(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.bgScaffold,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: AppTheme.bgScaffold,
+        backgroundColor: bg,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.ink),
+          icon: Icon(Icons.arrow_back_rounded, color: ink),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -81,7 +86,7 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
+            color: ink,
             letterSpacing: -0.4,
           ),
         ),
@@ -94,7 +99,7 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: AppTheme.ink,
+              color: ink,
               letterSpacing: -0.3,
             ),
           ),
@@ -103,7 +108,7 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
             'Answers to common questions about registering, booking, payments, entry/exit, and support.',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 15,
-              color: AppTheme.textSecondary,
+              color: sub,
               height: 1.45,
             ),
           ),
@@ -115,7 +120,7 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Material(
-                color: AppTheme.white,
+                color: surface,
                 borderRadius: BorderRadius.circular(18),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
@@ -145,7 +150,7 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.ink,
+                                  color: ink,
                                   height: 1.3,
                                 ),
                               ),
@@ -154,9 +159,9 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
                             AnimatedRotation(
                               duration: const Duration(milliseconds: 180),
                               turns: expanded ? 0.5 : 0.0,
-                              child: const Icon(
+                              child: Icon(
                                 Icons.keyboard_arrow_down_rounded,
-                                color: AppTheme.textSecondary,
+                                color: sub,
                                 size: 22,
                               ),
                             ),
@@ -168,7 +173,7 @@ class _UserGuideScreenState extends State<UserGuideScreen> {
                             item['a']!,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14,
-                              color: AppTheme.textSecondary,
+                              color: sub,
                               height: 1.5,
                             ),
                           ),

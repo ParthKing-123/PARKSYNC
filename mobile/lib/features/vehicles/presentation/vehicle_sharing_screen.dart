@@ -281,13 +281,16 @@ class _VehicleSharingScreenState extends State<VehicleSharingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = AppTheme.scaffold(context);
+    final ink = AppTheme.inkText(context);
+    final isDark = AppTheme.isDark(context);
     return Scaffold(
-      backgroundColor: AppTheme.white,
+      backgroundColor: isDark ? bg : AppTheme.white,
       appBar: AppBar(
-        backgroundColor: AppTheme.white,
+        backgroundColor: isDark ? bg : AppTheme.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.ink),
+          icon: Icon(Icons.arrow_back_rounded, color: ink),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -302,7 +305,7 @@ class _VehicleSharingScreenState extends State<VehicleSharingScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
+            color: ink,
             letterSpacing: -0.4,
           ),
         ),
@@ -323,7 +326,7 @@ class _VehicleSharingScreenState extends State<VehicleSharingScreen> {
                   height: 46,
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
+                    color: AppTheme.mutedSurface(context),
                     borderRadius: BorderRadius.circular(28),
                   ),
                   child: Row(
