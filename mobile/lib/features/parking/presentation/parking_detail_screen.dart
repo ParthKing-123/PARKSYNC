@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -110,11 +111,26 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
   String _formatDateOnly(DateTime dt) => DateFormat('EEE, d MMM').format(dt);
   String _formatTimeOnly(DateTime dt) => DateFormat('h:mm a').format(dt);
 
-  void _openOnMap(ParkingLotItem space) {
-    context.go('/home', extra: {
-      'tab': 1,
-      'focusSpotId': space.id,
-    });
+  static const _mapsChannel = MethodChannel('in.parksync.app/maps');
+
+  Future<void> _openOnMap(ParkingLotItem space) async {
+    bool openedExternal = false;
+    try {
+      final res = await _mapsChannel.invokeMethod<bool>('openGoogleMaps', {
+        'lat': space.latitude,
+        'lng': space.longitude,
+        'label': space.name,
+      });
+      openedExternal = res == true;
+    } catch (_) {
+      openedExternal = false;
+    }
+    if (!openedExternal && mounted) {
+      context.go('/home', extra: {
+        'tab': 1,
+        'focusSpotId': space.id,
+      });
+    }
   }
 
   /// Opens the Cupertino scroll-wheel "Select Start Time" / "Select End Time" modal

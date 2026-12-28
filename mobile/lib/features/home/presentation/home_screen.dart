@@ -148,6 +148,21 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTab != oldWidget.initialTab ||
+        widget.focusSpotId != oldWidget.focusSpotId) {
+      setState(() {
+        _currentTab = widget.initialTab.clamp(0, 4);
+        if (widget.focusSpotId != null && widget.focusSpotId!.isNotEmpty) {
+          _pendingFocusSpotId = widget.focusSpotId;
+          _focusTrigger++;
+        }
+      });
+    }
+  }
+
   Future<void> _restoreLastKnownGpsAndFetch() async {
     try {
       final prefs = await SharedPreferences.getInstance();

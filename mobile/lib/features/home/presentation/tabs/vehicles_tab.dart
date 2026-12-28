@@ -107,32 +107,35 @@ class VehiclesTab extends StatelessWidget {
                         separatorBuilder: (_, __) => const SizedBox(height: 12),
                         itemBuilder: (_, i) {
                           final v = vehicles[i];
+                          final isDark = AppTheme.isDark(context);
                           return Container(
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
                             decoration: BoxDecoration(
                               color: AppTheme.surface(context),
                               borderRadius: BorderRadius.circular(18),
                               border: v.isDefault
                                   ? Border.all(color: AppTheme.yellow, width: 1.5)
-                                  : null,
-                              boxShadow: AppTheme.cardShadow,
+                                  : (isDark ? Border.all(color: AppTheme.hairline(context)) : null),
+                              boxShadow: isDark ? null : AppTheme.cardShadow,
                             ),
                             child: Row(
                               children: [
                                 Container(
-                                  width: 48,
-                                  height: 48,
+                                  width: 46,
+                                  height: 46,
                                   decoration: BoxDecoration(
-                                    color: v.isDefault ? AppTheme.yellowSoft : AppTheme.bgScaffold,
+                                    color: v.isDefault
+                                        ? (isDark ? AppTheme.yellow.withValues(alpha: 0.16) : AppTheme.yellowSoft)
+                                        : AppTheme.mutedSurface(context),
                                     borderRadius: BorderRadius.circular(14),
                                   ),
                                   child: Icon(
                                     Icons.directions_car_filled_rounded,
-                                    color: v.isDefault ? AppTheme.yellow : AppTheme.ink,
-                                    size: 26,
+                                    color: v.isDefault ? AppTheme.yellow : AppTheme.inkText(context),
+                                    size: 25,
                                   ),
                                 ),
-                                const SizedBox(width: 14),
+                                const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,17 +149,17 @@ class VehiclesTab extends StatelessWidget {
                                               style: GoogleFonts.plusJakartaSans(
                                                 fontSize: 15.5,
                                                 fontWeight: FontWeight.w700,
-                                                color: AppTheme.ink,
+                                                color: AppTheme.inkText(context),
                                               ),
                                             ),
                                           ),
                                           if (v.isVerified) ...[
-                                            const SizedBox(width: 6),
+                                            const SizedBox(width: 5),
                                             const Icon(Icons.verified_rounded, size: 16, color: AppTheme.success),
                                           ],
                                         ],
                                       ),
-                                      const SizedBox(height: 2),
+                                      const SizedBox(height: 3),
                                       Text(
                                         v.rtoOffice != null && v.rtoOffice!.isNotEmpty
                                             ? '${v.plateNumber} · ${v.rtoOffice}'
@@ -164,8 +167,8 @@ class VehiclesTab extends StatelessWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 13,
-                                          color: AppTheme.textSecondary,
+                                          fontSize: 12.8,
+                                          color: AppTheme.subText(context),
                                         ),
                                       ),
                                     ],
@@ -173,14 +176,21 @@ class VehiclesTab extends StatelessWidget {
                                 ),
                                 IconButton(
                                   tooltip: 'Set Default',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.all(6),
+                                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                   icon: Icon(
                                     v.isDefault ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                                    color: v.isDefault ? AppTheme.yellow : AppTheme.textMuted,
+                                    color: v.isDefault ? AppTheme.yellow : AppTheme.subText(context),
+                                    size: 22,
                                   ),
                                   onPressed: () => UserStateService.instance.setActiveVehicle(v),
                                 ),
                                 IconButton(
                                   tooltip: 'Remove',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.all(6),
+                                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                   icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.error, size: 20),
                                   onPressed: () => UserStateService.instance.removeVehicle(v.id),
                                 ),
