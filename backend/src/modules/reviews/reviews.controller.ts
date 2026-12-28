@@ -12,8 +12,12 @@ export const createReview = async (req: Request, res: Response): Promise<void> =
     }
 
     const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: { parkingSpace: true }
+      where: { id: String(bookingId) },
+      include: {
+        parkingSpace: {
+          include: { provider: true },
+        },
+      },
     });
 
     if (!booking) {
@@ -21,13 +25,14 @@ export const createReview = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    if (booking.userId !== reviewerId && booking.parkingSpace.providerId !== reviewerId) {
+    const providerUserId = booking.parkingSpace.provider.userId;
+    if (booking.userId !== reviewerId && providerUserId !== reviewerId) {
       res.status(403).json({ error: 'Not authorized to review this booking' });
       return;
     }
 
-    // Determine the reviewee (if seeker is reviewing, reviewee is provider. If provider reviewing, reviewee is seeker)
-    const revieweeId = booking.userId === reviewerId ? booking.parkingSpace.providerId : booking.userId;
+    // Determine the reviewee user ID
+    const revieweeId = booking.userId === reviewerId ? providerUserId : booking.userId;
 
     const review = await prisma.review.create({
       data: {

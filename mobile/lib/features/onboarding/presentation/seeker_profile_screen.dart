@@ -1,559 +1,493 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../../core/api_client.dart';
 import '../../../core/user_state_service.dart';
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/widgets/animated_floating_background.dart';
-import '../../../shared/widgets/car_loading_indicator.dart';
-import '../../../shared/widgets/neumorphic_container.dart';
-import '../../../shared/widgets/sweet_popup.dart';
+import '../../../shared/widgets/parksync_logo.dart';
 
+/// Exact "Personal Details" screen matching attached screenshot:
+/// - Rounded square back button + centered ParkSync wordmark
+/// - Soft yellow circular person outline icon badge
+/// - Bold "Personal Details" heading
+/// - Full Name input (yellow focus border)
+/// - Phone Number input
+/// - Emergency Contact optional card with "+" button
+/// - Full-width yellow "Next →" button
+/// - "or" divider + "Already have an account? Log In"
 class SeekerProfileScreen extends StatefulWidget {
-  const SeekerProfileScreen({super.key});
+  final String? initialPhone;
+  final String role;
+
+  const SeekerProfileScreen({
+    super.key,
+    this.initialPhone,
+    this.role = 'seeker',
+  });
 
   @override
   State<SeekerProfileScreen> createState() => _SeekerProfileScreenState();
 }
 
 class _SeekerProfileScreenState extends State<SeekerProfileScreen> {
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _nameFocus = FocusNode();
 
-  bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
-  String _selectedCity = 'Pune';
-  bool _isLoading = false;
-
-  final List<String> _indianCities = [
-    'Pune',
-    'Mumbai',
-    'Delhi NCR',
-    'Bengaluru',
-    'Hyderabad',
-    'Chennai',
-    'Kolkata',
-    'Ahmedabad',
-    'Jaipur',
-    'Chandigarh',
-  ];
+  String _emergencyName = '';
+  String _emergencyPhone = '';
+  bool _isSaving = false;
+  String? _errorText;
 
   @override
   void initState() {
     super.initState();
-    final currentName = UserStateService.instance.userName;
-    if (currentName != 'Verified Driver' && currentName != 'Guest Driver') {
-      _nameController.text = currentName;
+    final state = UserStateService.instance;
+    if (state.rawUserName.isNotEmpty) {
+      _nameCtrl.text = state.rawUserName;
     }
-    _emailController.text = UserStateService.instance.userEmail;
+    final phone = widget.initialPhone ?? state.phoneNumber;
+    if (phone.isNotEmpty) {
+      _phoneCtrl.text = phone.replaceAll('+91', '').trim();
+    }
+    _emergencyName = state.emergencyContactName;
+    _emergencyPhone = state.emergencyContactPhone;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _nameFocus.requestFocus();
+    });
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    _confirmPasswordController.dispose();
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
-  bool _validateEmail(String email) {
-    if (email.isEmpty) return true;
-    final regex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-    return regex.hasMatch(email);
+  void _openEmergencyContactModal() {
+    final nameCtrl = TextEditingController(text: _emergencyName);
+    final phoneCtrl = TextEditingController(text: _emergencyPhone);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          20,
+          24,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Emergency Contact',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Add a trusted family contact for parking emergencies.',
+              style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(
+                hintText: 'Contact Name',
+                prefixIcon: Icon(Icons.person_outline_rounded, color: AppTheme.textMuted),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(10),
+              ],
+              decoration: const InputDecoration(
+                hintText: '10-digit Mobile Number',
+                prefixIcon: Icon(Icons.phone_outlined, color: AppTheme.textMuted),
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    _emergencyName = nameCtrl.text.trim();
+                    _emergencyPhone = phoneCtrl.text.trim();
+                  });
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Save Contact'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
-  void _saveProfile() async {
-    final name = _nameController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final confirmPassword = _confirmPasswordController.text.trim();
+  Future<void> _onNext() async {
+    final name = _nameCtrl.text.trim();
+    final digits = _phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
 
     if (name.length < 2) {
-      SweetPopup.show(
-        context,
-        title: 'Full Name Required',
-        message: 'Please enter your full name (minimum 2 characters).',
-        icon: Icons.person_outline_rounded,
-        iconColor: AppTheme.error,
-      );
+      setState(() => _errorText = 'Please enter your full name.');
+      return;
+    }
+    if (digits.length < 10) {
+      setState(() => _errorText = 'Please enter a valid 10-digit phone number.');
       return;
     }
 
-    if (email.isNotEmpty && !_validateEmail(email)) {
-      SweetPopup.show(
-        context,
-        title: 'Invalid Email',
-        message: 'Please provide a valid email format or leave it blank.',
-        icon: Icons.email_outlined,
-        iconColor: AppTheme.error,
-      );
-      return;
-    }
+    setState(() {
+      _errorText = null;
+      _isSaving = true;
+    });
 
-    // Password validation
-    if (password.length < 6) {
-      SweetPopup.show(
-        context,
-        title: 'Password Too Short',
-        message: 'Please create a password of at least 6 characters.',
-        icon: Icons.lock_outline_rounded,
-        iconColor: AppTheme.error,
-      );
-      return;
-    }
+    final fullPhone = '+91$digits';
+    String? verificationId;
 
-    if (password != confirmPassword) {
-      SweetPopup.show(
-        context,
-        title: 'Passwords Do Not Match',
-        message: 'Please re-type your password identically in both fields.',
-        icon: Icons.lock_reset_rounded,
-        iconColor: AppTheme.error,
-      );
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    final phone = UserStateService.instance.phoneNumber;
-
-    // 1. Persist to backend
+    // One-time OTP verification during Sign Up only
     try {
-      final response = await ApiClient().dio.post('/auth/register-profile', data: {
-        'phone': phone,
-        'name': name,
-        'email': email.isNotEmpty ? email : null,
-        'password': password,
-        'role': 'SEEKER',
+      final res = await ApiClient().dio.post('/auth/send-otp', data: {
+        'phone': fullPhone,
+        'role': widget.role,
       });
-
-      if (response.data != null && response.data['token'] != null) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('jwt_token', response.data['token'].toString());
+      if (res.data is Map && res.data['verificationId'] != null) {
+        verificationId = res.data['verificationId'].toString();
       }
     } catch (e) {
-      debugPrint('[Auth] Backend register-profile unreachable or error: $e');
+      debugPrint('[SeekerProfileScreen] send-otp offline fallback: $e');
     }
 
-    // 2. Persist locally in UserStateService for direct 0-OTP login in future
-    await UserStateService.instance.savePassword(phone, password);
-    await UserStateService.instance.updateProfile(
-      name: name,
-      email: email,
-    );
+    if (!mounted) return;
+    setState(() => _isSaving = false);
 
-    if (mounted) {
-      setState(() => _isLoading = false);
-
-      SweetPopup.show(
-        context,
-        title: 'Profile & Password Created!',
-        message: 'Welcome $name! Password saved. You can now log in anytime without OTP.',
-        icon: Icons.check_circle_rounded,
-        iconColor: AppTheme.success,
-      );
-
-      await Future.delayed(const Duration(milliseconds: 700));
-
-      if (mounted) {
-        context.push('/seeker-vehicle-setup');
-      }
-    }
+    context.push('/verify-otp', extra: {
+      'phone': fullPhone,
+      'role': widget.role,
+      'verificationId': verificationId,
+      'isSignUp': true,
+      'name': name,
+      'emergencyName': _emergencyName,
+      'emergencyPhone': _emergencyPhone,
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasEmergency = _emergencyPhone.isNotEmpty;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12.0),
-          child: Center(
-            child: NeumorphicIconBadge(
-              icon: Icons.arrow_back_ios_new_rounded,
-              size: 38,
-              iconSize: 18,
-              onTap: () {
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go('/guest-home');
-                }
-              },
-            ),
-          ),
-        ),
-        title: Text(
-          'Step 1 of 2: Driver Profile',
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: AnimatedFloatingBackground(
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Step Progress Bar
-                Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Container(
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: (isDark ? AppTheme.accentGold : AppTheme.forestGreen)
-                              .withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                // Header Info
-                Text(
-                  'Complete Your Profile',
-                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Set up your driver details and security password for instant direct sign-in next time.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        height: 1.5,
-                      ),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Name Field (Required)
-                Text(
-                  'Full Name *',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                NeumorphicCard(
-                  radius: 16,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  child: TextField(
-                    controller: _nameController,
-                    textCapitalization: TextCapitalization.words,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'e.g. Rahul Patil',
-                      hintStyle: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
-                        fontSize: 14,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.person_rounded,
-                        size: 20,
-                        color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                      ),
-                      border: InputBorder.none,
-                      filled: true,
-                      fillColor: Colors.transparent,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // Email Field (Optional)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Email Address',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      backgroundColor: AppTheme.white,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Top bar
+              Row(
+                children: [
+                  InkWell(
+                    onTap: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/home');
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: (isDark ? AppTheme.forestElevated : const Color(0xFFEFE8D0)),
-                        borderRadius: BorderRadius.circular(6),
+                        color: AppTheme.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border, width: 1.2),
                       ),
-                      child: Text(
-                        'Optional',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.outline,
+                      child: const Icon(Icons.arrow_back_rounded, size: 20, color: AppTheme.ink),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: 44),
+                        child: ParkSyncWordmark(fontSize: 28),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 36),
+
+              // Person badge
+              Container(
+                width: 68,
+                height: 68,
+                decoration: const BoxDecoration(
+                  color: AppTheme.yellowSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.person_outline_rounded, color: AppTheme.yellow, size: 32),
+              ),
+
+              const SizedBox(height: 20),
+
+              Text(
+                'Personal Details',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.ink,
+                  letterSpacing: -0.5,
+                ),
+              ),
+
+              const SizedBox(height: 28),
+
+              // Full Name input
+              TextField(
+                controller: _nameCtrl,
+                focusNode: _nameFocus,
+                textCapitalization: TextCapitalization.words,
+                style: GoogleFonts.plusJakartaSans(fontSize: 16, color: AppTheme.ink),
+                decoration: const InputDecoration(
+                  hintText: 'Full Name',
+                  prefixIcon: Icon(Icons.person_outline_rounded, color: AppTheme.textMuted, size: 22),
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Phone Number input
+              TextField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                ],
+                style: GoogleFonts.plusJakartaSans(fontSize: 16, color: AppTheme.ink),
+                decoration: const InputDecoration(
+                  hintText: 'Phone Number',
+                  prefixIcon: Icon(Icons.phone_outlined, color: AppTheme.textMuted, size: 21),
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Emergency Contact Optional card
+              InkWell(
+                onTap: _openEmergencyContactModal,
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  decoration: BoxDecoration(
+                    color: AppTheme.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.border, width: 1.2),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppTheme.bgScaffold,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.borderLight),
+                        ),
+                        child: Icon(
+                          hasEmergency ? Icons.verified_user_outlined : Icons.shield_outlined,
+                          size: 18,
+                          color: hasEmergency ? AppTheme.success : AppTheme.textMuted,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                NeumorphicCard(
-                  radius: 16,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  child: TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'e.g. rahul@gmail.com (for receipts)',
-                      hintStyle: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
-                        fontSize: 14,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.email_outlined,
-                        size: 20,
-                        color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                      ),
-                      border: InputBorder.none,
-                      filled: true,
-                      fillColor: Colors.transparent,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // ── Create Password Field ────────────────────────────────────
-                Text(
-                  'Create Password *',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                NeumorphicCard(
-                  radius: 16,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  child: TextField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: _obscurePassword ? 2.0 : 0,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Minimum 6 characters',
-                      hintStyle: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
-                        letterSpacing: 0,
-                        fontSize: 14,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.lock_outline_rounded,
-                        size: 20,
-                        color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                          size: 20,
-                          color: Theme.of(context).colorScheme.outline,
-                        ),
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                      ),
-                      border: InputBorder.none,
-                      filled: true,
-                      fillColor: Colors.transparent,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // ── Confirm Password Field ───────────────────────────────────
-                Text(
-                  'Confirm Password *',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                NeumorphicCard(
-                  radius: 16,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  child: TextField(
-                    controller: _confirmPasswordController,
-                    obscureText: _obscureConfirmPassword,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: _obscureConfirmPassword ? 2.0 : 0,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Re-enter your password',
-                      hintStyle: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
-                        letterSpacing: 0,
-                        fontSize: 14,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.lock_reset_rounded,
-                        size: 20,
-                        color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureConfirmPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                          size: 20,
-                          color: Theme.of(context).colorScheme.outline,
-                        ),
-                        onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
-                      ),
-                      border: InputBorder.none,
-                      filled: true,
-                      fillColor: Colors.transparent,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // Primary City Selector
-                Text(
-                  'Primary Parking City',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                NeumorphicCard(
-                  radius: 16,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _selectedCity,
-                      isExpanded: true,
-                      icon: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                      ),
-                      dropdownColor: isDark ? AppTheme.forestSurface : AppTheme.butterCream,
-                      items: _indianCities.map((city) {
-                        return DropdownMenuItem<String>(
-                          value: city,
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.location_city_rounded,
-                                size: 18,
-                                color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                city,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _selectedCity = val);
-                        }
-                      },
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 32),
-
-                // Save & Continue Action
-                NeumorphicButton(
-                  height: 52,
-                  onPressed: _isLoading ? null : _saveProfile,
-                  child: _isLoading
-                      ? const CarLoadingIndicator(size: 26)
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Save Password & Continue to Vehicle',
-                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                            Row(
+                              children: [
+                                Text(
+                                  'Emergency Contact',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.bgMuted,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    'Optional',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 18,
-                              color: isDark ? AppTheme.forestGreenDark : AppTheme.butter,
+                            const SizedBox(height: 2),
+                            Text(
+                              hasEmergency
+                                  ? '${_emergencyName.isEmpty ? "Saved Contact" : _emergencyName} · $_emergencyPhone'
+                                  : 'Add family contact for emergencies',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                color: AppTheme.textSecondary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
-                ),
-
-                const SizedBox(height: 16),
-
-                Center(
-                  child: TextButton(
-                    onPressed: () => context.go('/guest-home'),
-                    child: Text(
-                      'I\'ll complete this later (Skip)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.outline,
                       ),
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.border),
+                        ),
+                        child: Icon(
+                          hasEmergency ? Icons.edit_outlined : Icons.add_rounded,
+                          size: 17,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              if (_errorText != null) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _errorText!,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      color: AppTheme.error,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
-
-                const SizedBox(height: 24),
               ],
-            ),
+
+              const SizedBox(height: 44),
+
+              // Next CTA button
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: ElevatedButton(
+                  onPressed: _isSaving ? null : _onNext,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.yellow,
+                    foregroundColor: AppTheme.ink,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.4, color: AppTheme.ink),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Next',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.ink,
+                              ),
+                            ),
+                            const Icon(Icons.arrow_forward_rounded, size: 20, color: AppTheme.ink),
+                          ],
+                        ),
+                ),
+              ),
+
+              const SizedBox(height: 36),
+
+              // or divider
+              Row(
+                children: [
+                  const Expanded(child: Divider(color: AppTheme.borderLight, thickness: 1)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Text(
+                      'or',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 14, color: AppTheme.textMuted),
+                    ),
+                  ),
+                  const Expanded(child: Divider(color: AppTheme.borderLight, thickness: 1)),
+                ],
+              ),
+
+              const SizedBox(height: 26),
+
+              Text(
+                'Already have an account?',
+                style: GoogleFonts.plusJakartaSans(fontSize: 15, color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: () => context.push('/login'),
+                child: Text(
+                  'Log In',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.yellow,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

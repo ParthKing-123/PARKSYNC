@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
@@ -10,6 +12,9 @@ import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/neumorphic_container.dart';
 import '../../../shared/widgets/sweet_popup.dart';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Model
+// ─────────────────────────────────────────────────────────────────────────────
 class SearchParkingSpot {
   final String id;
   final String name;
@@ -21,6 +26,9 @@ class SearchParkingSpot {
   final bool isVerified;
   final LatLng position;
   final int availableBays;
+  final bool isOnRoute;
+  final int detourMeters;
+  final String? routeHint;
 
   SearchParkingSpot({
     required this.id,
@@ -33,9 +41,55 @@ class SearchParkingSpot {
     required this.isVerified,
     required this.position,
     required this.availableBays,
+    this.isOnRoute = false,
+    this.detourMeters = 0,
+    this.routeHint,
   });
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Transport mode (Google Maps tabs)
+// ─────────────────────────────────────────────────────────────────────────────
+enum TransportMode { car, bike, bus, walk }
+
+extension TransportModeExt on TransportMode {
+  String get label {
+    switch (this) {
+      case TransportMode.car: return 'Car';
+      case TransportMode.bike: return 'Bike';
+      case TransportMode.bus: return 'Bus';
+      case TransportMode.walk: return 'Walk';
+    }
+  }
+  IconData get icon {
+    switch (this) {
+      case TransportMode.car: return Icons.directions_car_rounded;
+      case TransportMode.bike: return Icons.two_wheeler_rounded;
+      case TransportMode.bus: return Icons.directions_bus_rounded;
+      case TransportMode.walk: return Icons.directions_walk_rounded;
+    }
+  }
+  String get osrmProfile {
+    switch (this) {
+      case TransportMode.car: return 'driving';
+      case TransportMode.bike: return 'driving'; // OSRM demo only has driving/cycling/foot
+      case TransportMode.bus: return 'driving';
+      case TransportMode.walk: return 'foot';
+    }
+  }
+  double get speedFactor {
+    switch (this) {
+      case TransportMode.car: return 1.0;
+      case TransportMode.bike: return 0.85;
+      case TransportMode.bus: return 1.25;
+      case TransportMode.walk: return 4.0;
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Screen
+// ─────────────────────────────────────────────────────────────────────────────
 class SearchScreen extends StatefulWidget {
   final String destination;
   const SearchScreen({super.key, required this.destination});
@@ -45,558 +99,633 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  // Default to Pune / Central coordinates as initial anchor
-  LatLng _mapCenter = const LatLng(18.5204, 73.8567);
+  // ── Coordinates ────────────────────────────────────────────────────────
+  LatLng _sourceLatLng = const LatLng(18.5018, 73.8586);
+  LatLng _destLatLng = const LatLng(18.4485, 73.8587);
   LatLng? _userDeviceLocation;
-  String? _searchedDestinationTitle;
-  LatLng? _searchedDestinationLatLng;
-  String? _selectedSpotId;
 
-  final MapController _mapController = MapController();
-  late TextEditingController _searchCtrl;
+  late TextEditingController _sourceCtrl;
+  late TextEditingController _destCtrl;
+  String _sourceTitle = 'Your location';
+  String _destTitle = '';
+
+  // ── Route state ────────────────────────────────────────────────────────
+  TransportMode _transportMode = TransportMode.car;
+  List<LatLng> _routePoints = [];
+  double _routeDistanceKm = 0.0;
+  int _routeDurationMinutes = 0;
+  bool _isCalculatingRoute = false;
+  SearchParkingSpot? _routedSpot;
+  String? _selectedSpotId;
+  bool _isNavigating = false;
+
+  String get _etaString {
+    final now = DateTime.now().add(Duration(minutes: _routeDurationMinutes));
+    final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final minute = now.minute.toString().padLeft(2, '0');
+    final ampm = now.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $ampm';
+  }
+
+  int _getDurationForMode(TransportMode mode) {
+    if (_routeDistanceKm <= 0) {
+      switch (mode) {
+        case TransportMode.bike: return 4;
+        case TransportMode.bus: return 8;
+        case TransportMode.walk: return 18;
+        case TransportMode.car: return 5;
+      }
+    }
+    return math.max(1, (_routeDistanceKm * 2.6 * mode.speedFactor).round());
+  }
+
+  void _startJourney() {
+    setState(() {
+      _isNavigating = true;
+    });
+    _mapController.move(_sourceLatLng, 17.0);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.navigation_rounded, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Navigation started toward $_destTitle',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: _gmGreen,
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _endJourney() {
+    setState(() {
+      _isNavigating = false;
+    });
+    _fitBounds(_routePoints);
+    SweetPopup.show(
+      context,
+      title: 'Journey Ended',
+      message: 'You have arrived near $_destTitle. Select any nearby parking bay to book your slot.',
+      icon: Icons.check_circle_rounded,
+      iconColor: _gmGreen,
+    );
+  }
+
+  // ── Search UI ──────────────────────────────────────────────────────────
+  String _activeSearchField = 'none'; // 'source' | 'dest' | 'none'
   bool _isSearchingLocation = false;
   bool _isDetectingGps = false;
-  List<Map<String, dynamic>> _osmSearchResults = [];
+  List<Map<String, dynamic>> _searchResults = [];
 
-  // Filter switches
-  bool _filterCompatible = true;
+  // ── Spots ──────────────────────────────────────────────────────────────
+  List<SearchParkingSpot> _allSpots = [];
+  List<dynamic> _backendRawSpots = [];
+  String _spotFilter = 'on_route'; // 'on_route' | 'all'
   bool _filterCovered = false;
-  bool _filterCctv = false;
 
-  List<SearchParkingSpot> _nearbySpots = [];
+  final MapController _mapController = MapController();
 
+  // Reliable ESRI World Street Map (Akamai CDN – no key, no watermark)
+  static const String _tileUrl =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+
+  // ── Google Maps colours ────────────────────────────────────────────────
+  static const _gmBlue    = Color(0xFF4285F4);
+  static const _gmGreen   = Color(0xFF34A853);
+  static const _gmRed     = Color(0xFFEA4335);
+  static const _gmYellow  = Color(0xFFFBBC05);
+  static const _gmDarkBg  = Color(0xFF1E1E1E);
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Lifecycle
+  // ─────────────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
-    _searchCtrl = TextEditingController(text: widget.destination);
+    final initialDest = widget.destination.trim().isNotEmpty
+        ? widget.destination.trim()
+        : 'Katraj, Pune';
+    _destTitle = initialDest.split(',').first.trim();
 
-    // Initial spots generation around initial center
-    _nearbySpots = _generateSpotsAround(_mapCenter, widget.destination.isNotEmpty ? widget.destination : 'Central');
+    _sourceCtrl = TextEditingController(text: 'Your location');
+    _destCtrl = TextEditingController(text: initialDest);
 
-    // Run initial search or location resolution
-    if (widget.destination.isNotEmpty) {
-      _searchOpenStreetMap(widget.destination);
-    } else {
-      _detectCurrentLocation(silent: true);
-    }
+    _generateCorridorSpots(_sourceLatLng, _destLatLng);
+    _initRoute(initialDest);
     _fetchLiveBackendSpots();
   }
 
-  Future<void> _fetchLiveBackendSpots() async {
-    try {
-      final res = await ApiClient().dio.get('/parking');
-      if (res.data is List && (res.data as List).isNotEmpty) {
-        final liveSpots = (res.data as List).map((item) {
-          final map = Map<String, dynamic>.from(item as Map);
-          final lat = (map['latitude'] as num?)?.toDouble() ?? _mapCenter.latitude;
-          final lng = (map['longitude'] as num?)?.toDouble() ?? _mapCenter.longitude;
-          return SearchParkingSpot(
-            id: map['id']?.toString() ?? 'spot_${DateTime.now().millisecondsSinceEpoch}',
-            name: map['title']?.toString() ?? 'ParkSync Bay',
-            area: map['area']?.toString() ?? map['city']?.toString() ?? 'Central',
-            distanceKm: 0.6,
-            ratePerHour: (map['pricePerHour'] as num?)?.toDouble() ?? 40.0,
-            isCovered: map['covered'] == true,
-            hasCctv: map['cctv'] == true,
-            isVerified: true,
-            position: LatLng(lat, lng),
-            availableBays: (map['availableBays'] as num?)?.toInt() ?? 1,
-          );
-        }).toList();
-
-        if (mounted) {
-          setState(() {
-            _nearbySpots = liveSpots;
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint('[SearchScreen] Fetch backend spots: $e');
-    }
+  Future<void> _initRoute(String destQuery) async {
+    await _resolveCoordinates(destQuery, 'dest');
+    await _detectCurrentLocation(silent: true, updateRoute: false);
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _calculateRoute();
+    });
   }
 
   @override
   void dispose() {
-    _searchCtrl.dispose();
+    _sourceCtrl.dispose();
+    _destCtrl.dispose();
     super.dispose();
   }
 
-  // ── Dynamic Spots Generator around searched location ──────────────────
-  List<SearchParkingSpot> _generateSpotsAround(LatLng center, String localityName) {
-    final cleanName = localityName.trim().isNotEmpty ? localityName.trim() : 'Metro';
-    return [
-      SearchParkingSpot(
-        id: 'spot_1',
-        name: '$cleanName Metro & Grand Bay',
-        area: '$cleanName Central',
-        distanceKm: 0.2,
-        ratePerHour: 50,
-        isCovered: true,
-        hasCctv: true,
-        isVerified: true,
-        position: LatLng(center.latitude + 0.0028, center.longitude + 0.0021),
-        availableBays: 6,
-      ),
-      SearchParkingSpot(
-        id: 'spot_2',
-        name: '$cleanName Commercial Plaza Lot',
-        area: '$cleanName Main Road',
-        distanceKm: 0.5,
-        ratePerHour: 40,
-        isCovered: true,
-        hasCctv: true,
-        isVerified: true,
-        position: LatLng(center.latitude - 0.0035, center.longitude + 0.0042),
-        availableBays: 4,
-      ),
-      SearchParkingSpot(
-        id: 'spot_3',
-        name: '$cleanName Safe Basement Garage',
-        area: '$cleanName West Sector',
-        distanceKm: 0.8,
-        ratePerHour: 35,
-        isCovered: true,
-        hasCctv: true,
-        isVerified: true,
-        position: LatLng(center.latitude + 0.0052, center.longitude - 0.0031),
-        availableBays: 11,
-      ),
-      SearchParkingSpot(
-        id: 'spot_4',
-        name: '$cleanName Premium Covered Slot',
-        area: '$cleanName Junction',
-        distanceKm: 1.1,
-        ratePerHour: 60,
-        isCovered: true,
-        hasCctv: true,
-        isVerified: true,
-        position: LatLng(center.latitude - 0.0022, center.longitude - 0.0048),
-        availableBays: 2,
-      ),
-    ];
+  // ─────────────────────────────────────────────────────────────────────
+  // Backend spots
+  // ─────────────────────────────────────────────────────────────────────
+  Future<void> _fetchLiveBackendSpots() async {
+    try {
+      final res = await ApiClient().dio.get('/parking');
+      if (res.data is List && (res.data as List).isNotEmpty) {
+        _backendRawSpots = res.data as List;
+        _mergeBackendSpots();
+      }
+    } catch (e) {
+      debugPrint('[SearchScreen] backend: $e');
+    }
   }
 
-  // ── Auto-Detect Device Location via GPS ────────────────────────────────
-  Future<void> _detectCurrentLocation({bool silent = false}) async {
+  // ─────────────────────────────────────────────────────────────────────
+  // OSRM Routing
+  // ─────────────────────────────────────────────────────────────────────
+  Future<void> _calculateRoute({LatLng? toDest, SearchParkingSpot? targetSpot}) async {
+    final from = _sourceLatLng;
+    final to = toDest ?? _destLatLng;
+
+    setState(() {
+      _isCalculatingRoute = true;
+      if (targetSpot != null) {
+        _routedSpot = targetSpot;
+        _selectedSpotId = targetSpot.id;
+      }
+    });
+
+    // Instant fallback line
+    const distCalc = Distance();
+    final straightM = distCalc.as(LengthUnit.Meter, from, to);
+    final estKm = math.max(0.3, (straightM / 1000) * 1.25);
+    final estMin = math.max(1, (estKm * 2.6 * _transportMode.speedFactor).round());
+
+    final prelim = _curvedInterpolation(from, to);
+    setState(() {
+      _routePoints = prelim;
+      _routeDistanceKm = double.parse(estKm.toStringAsFixed(1));
+      _routeDurationMinutes = estMin;
+    });
+    _fitBounds(prelim);
+    _generateCorridorSpots(from, to);
+
+    // OSRM real geometry
+    try {
+      final profile = _transportMode.osrmProfile;
+      final url = 'https://router.project-osrm.org/route/v1/$profile/'
+          '${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
+          '?overview=full&geometries=geojson&steps=true';
+
+      final res = await Dio().get(url, options: Options(
+        headers: kIsWeb ? null : {'User-Agent': 'ParkSync/1.0'},
+        sendTimeout: const Duration(seconds: 4),
+        receiveTimeout: const Duration(seconds: 4),
+      ));
+
+      if (res.data != null &&
+          res.data['routes'] != null &&
+          (res.data['routes'] as List).isNotEmpty) {
+        final route = res.data['routes'][0];
+        final distM = (route['distance'] as num?)?.toDouble() ?? straightM;
+        final durS = (route['duration'] as num?)?.toDouble() ?? (estMin * 60);
+        final geo = route['geometry'];
+        if (geo != null && geo['coordinates'] != null) {
+          final List raw = geo['coordinates'];
+          final pts = raw.map<LatLng>((c) =>
+              LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble())).toList();
+          if (mounted && pts.isNotEmpty) {
+            final adjustedDur = (durS / 60.0 * _transportMode.speedFactor).round();
+            setState(() {
+              _routePoints = pts;
+              _routeDistanceKm = double.parse((distM / 1000).toStringAsFixed(1));
+              _routeDurationMinutes = math.max(1, adjustedDur);
+              _isCalculatingRoute = false;
+            });
+            _fitBounds(pts);
+            _mergeBackendSpots();
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[OSRM] fallback: $e');
+      if (mounted) setState(() => _isCalculatingRoute = false);
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Corridor spots generator
+  // ─────────────────────────────────────────────────────────────────────
+  void _generateCorridorSpots(LatLng start, LatLng end) {
+    const distCalc = Distance();
+    final totalM = distCalc.as(LengthUnit.Meter, start, end);
+
+    LatLng pointAlong(double t, double lateralM) {
+      final lat = start.latitude + (end.latitude - start.latitude) * t;
+      final lng = start.longitude + (end.longitude - start.longitude) * t;
+      final dLat = end.latitude - start.latitude;
+      final dLng = end.longitude - start.longitude;
+      final n = math.sqrt(dLat * dLat + dLng * dLng);
+      final pLat = (n > 0) ? (-dLng / n) * (lateralM / 111139) : 0.0;
+      final pLng = (n > 0) ? (dLat / n) * (lateralM / (111139 * math.cos(lat * math.pi / 180))) : 0.0;
+      return LatLng(lat + pLat, lng + pLng);
+    }
+
+    double km(LatLng p) {
+      final m = distCalc.as(LengthUnit.Meter, start, p);
+      return double.parse(((m / 1000) * 1.2).toStringAsFixed(1));
+    }
+
+    final totalKm = totalM / 1000;
+    final spots = [
+      _makeSpot('er1', pointAlong(0.18, 60), km, '${_sourceTitle} Transit Bay',
+          '${_sourceTitle} Corridor', 35, 8, 60, true,
+          '${math.max(1, (km(pointAlong(0.18, 60)) * 2.5).round())} min into drive • 60m off'),
+      _makeSpot('er2', pointAlong(0.42, -85), km, 'Midway Highway Lot',
+          'Central Ring Road', 30, 14, 85, true,
+          'Midway (${(totalKm * 0.42).toStringAsFixed(1)} km) • 85m off'),
+      _makeSpot('er3', pointAlong(0.65, 70), km, 'Corridor Basement Bay',
+          'Metro Link Junction', 40, 6, 70, true,
+          '${(totalKm * 0.65).toStringAsFixed(1)} km mark • 70m off'),
+      _makeSpot('er4', pointAlong(0.88, -40), km, '$_destTitle Gate Parking',
+          '$_destTitle Central', 50, 5, 40, true,
+          'Near destination • 40m off'),
+      _makeSpot('er5', pointAlong(0.55, 110), km, 'Junction Smart Park',
+          'Expressway Exit', 25, 11, 110, true,
+          'Midway value lot • 110m off'),
+    ];
+
+    setState(() {
+      _allSpots = spots;
+      _selectedSpotId ??= spots.first.id;
+    });
+  }
+
+  SearchParkingSpot _makeSpot(String id, LatLng pos, double Function(LatLng) km,
+      String name, String area, double rate, int bays, int detour, bool onRoute, String hint) {
+    return SearchParkingSpot(
+      id: id, position: pos, name: name, area: area,
+      distanceKm: km(pos), ratePerHour: rate, isCovered: rate >= 35,
+      hasCctv: true, isVerified: true, availableBays: bays,
+      isOnRoute: onRoute, detourMeters: detour, routeHint: hint,
+    );
+  }
+
+  void _mergeBackendSpots() {
+    if (_backendRawSpots.isEmpty) return;
+    const distCalc = Distance();
+    final src = _sourceLatLng;
+
+    final bSpots = _backendRawSpots.map((item) {
+      final m = Map<String, dynamic>.from(item as Map);
+      final lat = (m['latitude'] as num?)?.toDouble() ?? _destLatLng.latitude;
+      final lng = (m['longitude'] as num?)?.toDouble() ?? _destLatLng.longitude;
+      final pos = LatLng(lat, lng);
+      final distM = distCalc.as(LengthUnit.Meter, src, pos);
+      final distKm = (distM / 1000) * 1.25;
+
+      double minDist = double.infinity;
+      if (_routePoints.isNotEmpty) {
+        final step = math.max(1, _routePoints.length ~/ 30);
+        for (int i = 0; i < _routePoints.length; i += step) {
+          final d = distCalc.as(LengthUnit.Meter, _routePoints[i], pos);
+          if (d < minDist) minDist = d;
+        }
+      }
+      final onRoute = minDist <= 1200;
+
+      return SearchParkingSpot(
+        id: m['id']?.toString() ?? 'be_${DateTime.now().millisecondsSinceEpoch}',
+        name: m['title']?.toString() ?? 'ParkSync Bay',
+        area: m['area']?.toString() ?? m['city']?.toString() ?? _destTitle,
+        distanceKm: double.parse(distKm.toStringAsFixed(1)),
+        ratePerHour: (m['pricePerHour'] as num?)?.toDouble() ?? 40,
+        isCovered: m['covered'] == true,
+        hasCctv: m['cctv'] == true,
+        isVerified: true,
+        position: pos,
+        availableBays: (m['availableBays'] as num?)?.toInt() ?? 2,
+        isOnRoute: onRoute,
+        detourMeters: minDist.isFinite ? minDist.round() : 200,
+        routeHint: onRoute ? 'En-route • ${minDist.round()}m off road' : '${distKm.toStringAsFixed(1)} km from origin',
+      );
+    }).toList();
+
+    setState(() {
+      final ids = bSpots.map((s) => s.id).toSet();
+      final gen = _allSpots.where((s) => !ids.contains(s.id)).toList();
+      _allSpots = [...bSpots, ...gen];
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Geocoding & GPS
+  // ─────────────────────────────────────────────────────────────────────
+  Future<void> _searchLocation(String query, String field) async {
+    if (query.trim().isEmpty) { setState(() => _searchResults.clear()); return; }
+    setState(() { _isSearchingLocation = true; _activeSearchField = field; _searchResults.clear(); });
+
+    try {
+      final url = 'https://nominatim.openstreetmap.org/search'
+          '?q=${Uri.encodeComponent(query.trim())}&format=json&addressdetails=1&limit=5&countrycodes=in';
+      final res = await Dio().get(url, options: Options(
+        headers: kIsWeb ? null : {'User-Agent': 'ParkSync/1.0 (contact@parksync.app)'},
+      ));
+      if (res.data is List && (res.data as List).isNotEmpty) {
+        setState(() {
+          _searchResults = (res.data as List).map<Map<String, dynamic>>((i) => {
+            'name': i['display_name'] ?? '',
+            'lat': double.tryParse(i['lat'].toString()) ?? 0.0,
+            'lon': double.tryParse(i['lon'].toString()) ?? 0.0,
+          }).toList();
+          _isSearchingLocation = false;
+        });
+      } else {
+        if (mounted) setState(() => _isSearchingLocation = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isSearchingLocation = false);
+    }
+  }
+
+  Future<void> _resolveCoordinates(String query, String field) async {
+    if (query.trim().isEmpty) return;
+    try {
+      final url = 'https://nominatim.openstreetmap.org/search'
+          '?q=${Uri.encodeComponent(query.trim())}&format=json&limit=1&countrycodes=in';
+      final res = await Dio().get(url, options: Options(
+        headers: kIsWeb ? null : {'User-Agent': 'ParkSync/1.0'},
+      ));
+      if (res.data is List && (res.data as List).isNotEmpty) {
+        final f = res.data.first;
+        final lat = double.tryParse(f['lat'].toString());
+        final lon = double.tryParse(f['lon'].toString());
+        if (lat != null && lon != null) {
+          setState(() {
+            if (field == 'source') { _sourceLatLng = LatLng(lat, lon); }
+            else { _destLatLng = LatLng(lat, lon); }
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _selectResult(Map<String, dynamic> item) {
+    final pos = LatLng(item['lat'] as double, item['lon'] as double);
+    final short = item['name'].toString().split(',').first.trim();
+    setState(() {
+      if (_activeSearchField == 'source') {
+        _sourceLatLng = pos; _sourceTitle = short; _sourceCtrl.text = short;
+      } else {
+        _destLatLng = pos; _destTitle = short; _destCtrl.text = short;
+      }
+      _activeSearchField = 'none'; _searchResults.clear();
+    });
+    _calculateRoute();
+  }
+
+  Future<void> _detectCurrentLocation({bool silent = false, bool updateRoute = true}) async {
     setState(() => _isDetectingGps = true);
     try {
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.deniedForever) { setState(() => _isDetectingGps = false); return; }
 
-      if (permission == LocationPermission.deniedForever) {
-        if (!silent && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text('Location permission is permanently denied. Please enable it in device settings.'),
-            ),
-          );
-        }
-        setState(() => _isDetectingGps = false);
-        return;
-      }
-
-      final position = await Geolocator.getCurrentPosition(
+      final pos = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 8),
+        timeLimit: const Duration(seconds: 6),
       );
-
-      final userLatLng = LatLng(position.latitude, position.longitude);
-      String detectedArea = 'My Location';
-
-      // Reverse geocode via Nominatim to extract real locality/area name
+      final ll = LatLng(pos.latitude, pos.longitude);
+      String area = 'Your location';
       try {
-        final dio = Dio();
-        final res = await dio.get(
-          'https://nominatim.openstreetmap.org/reverse?lat=${position.latitude}&lon=${position.longitude}&format=json',
-          options: Options(headers: {
-            'User-Agent': 'ParkSync-India-Mobile/1.0 (contact@parksync.app)',
-          }),
+        final r = await Dio().get(
+          'https://nominatim.openstreetmap.org/reverse?lat=${pos.latitude}&lon=${pos.longitude}&format=json',
+          options: Options(headers: kIsWeb ? null : {'User-Agent': 'ParkSync/1.0'}),
         );
-        if (res.data != null && res.data['address'] != null) {
-          final addr = res.data['address'];
-          detectedArea = addr['suburb'] ??
-              addr['neighbourhood'] ??
-              addr['city_district'] ??
-              addr['city'] ??
-              addr['town'] ??
-              'My Location';
+        if (r.data?['address'] != null) {
+          final a = r.data['address'];
+          area = a['suburb'] ?? a['neighbourhood'] ?? a['city_district'] ?? a['city'] ?? 'Your location';
         }
       } catch (_) {}
 
       if (mounted) {
         setState(() {
-          _userDeviceLocation = userLatLng;
-          _mapCenter = userLatLng;
-          _searchedDestinationTitle = detectedArea;
-          _searchedDestinationLatLng = userLatLng;
-          _searchCtrl.text = detectedArea;
-          _nearbySpots = _generateSpotsAround(userLatLng, detectedArea);
-          _selectedSpotId = _nearbySpots.first.id;
+          _userDeviceLocation = ll; _sourceLatLng = ll;
+          _sourceTitle = area; _sourceCtrl.text = area;
           _isDetectingGps = false;
         });
-
-        _mapController.move(userLatLng, 15.5);
-
+        if (updateRoute) _calculateRoute();
         if (!silent) {
-          SweetPopup.show(
-            context,
-            title: 'Location Detected',
-            message: 'Auto-detected: $detectedArea',
-            icon: Icons.my_location_rounded,
-          );
+          SweetPopup.show(context, title: 'GPS Locked', message: 'Start: $area', icon: Icons.my_location_rounded);
         }
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isDetectingGps = false);
-        if (!silent) {
-          SweetPopup.show(
-            context,
-            title: 'Location Error',
-            message: 'Could not auto-detect location: $e',
-            icon: Icons.location_off_rounded,
-            iconColor: AppTheme.error,
-          );
-        }
-      }
-    }
+    } catch (_) { if (mounted) setState(() => _isDetectingGps = false); }
   }
 
-  // ── OpenStreetMap Nominatim Geocoding Search ──────────────────────────
-  Future<void> _searchOpenStreetMap(String query) async {
-    final cleanQuery = query.trim();
-    if (cleanQuery.isEmpty) return;
-
+  void _swapSourceDest() {
     setState(() {
-      _isSearchingLocation = true;
-      _osmSearchResults.clear();
+      final tt = _sourceCtrl.text; _sourceCtrl.text = _destCtrl.text; _destCtrl.text = tt;
+      final tn = _sourceTitle; _sourceTitle = _destTitle; _destTitle = tn;
+      final tp = _sourceLatLng; _sourceLatLng = _destLatLng; _destLatLng = tp;
     });
+    _calculateRoute();
+  }
 
-    try {
-      final url =
-          'https://nominatim.openstreetmap.org/search?q=${Uri.encodeComponent(cleanQuery)}&format=json&addressdetails=1&limit=5';
-      final dio = Dio();
-      final response = await dio.get(
-        url,
-        options: Options(headers: {
-          'User-Agent': 'ParkSync-India-Mobile/1.0 (contact@parksync.app)',
-        }),
-      );
+  // ─────────────────────────────────────────────────────────────────────
+  // Helpers
+  // ─────────────────────────────────────────────────────────────────────
+  void _fitBounds(List<LatLng> pts) {
+    if (pts.isEmpty || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || pts.isEmpty) return;
+      try {
+        _mapController.fitCamera(CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(pts),
+          padding: const EdgeInsets.only(top: 180, bottom: 200, left: 40, right: 40),
+        ));
+      } catch (_) {}
+    });
+  }
 
-      if (response.data is List && (response.data as List).isNotEmpty) {
-        final List data = response.data;
-        final first = data.first;
-        final lat = double.tryParse(first['lat'].toString()) ?? _mapCenter.latitude;
-        final lon = double.tryParse(first['lon'].toString()) ?? _mapCenter.longitude;
-        final displayName = first['display_name'] ?? cleanQuery;
-
-        final parts = displayName.toString().split(',');
-        final shortTitle = parts.length > 1
-            ? '${parts[0].trim()}, ${parts[1].trim()}'
-            : parts.first.trim();
-        final localityKey = parts.first.trim();
-
-        final target = LatLng(lat, lon);
-
-        if (mounted) {
-          setState(() {
-            _mapCenter = target;
-            _searchedDestinationTitle = shortTitle;
-            _searchedDestinationLatLng = target;
-            _nearbySpots = _generateSpotsAround(target, localityKey);
-            _selectedSpotId = _nearbySpots.first.id;
-            _osmSearchResults = data.map((item) => {
-                  'name': item['display_name'] ?? '',
-                  'lat': double.tryParse(item['lat'].toString()) ?? lat,
-                  'lon': double.tryParse(item['lon'].toString()) ?? lon,
-                }).toList();
-            _isSearchingLocation = false;
-          });
-          _mapController.move(target, 15.0);
-        }
-      } else {
-        // Even if Nominatim had no remote matches, dynamically anchor around current center with searched name!
-        if (mounted) {
-          setState(() {
-            _searchedDestinationTitle = cleanQuery;
-            _searchedDestinationLatLng = _mapCenter;
-            _nearbySpots = _generateSpotsAround(_mapCenter, cleanQuery);
-            _selectedSpotId = _nearbySpots.first.id;
-            _isSearchingLocation = false;
-          });
-        }
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _searchedDestinationTitle = cleanQuery;
-          _searchedDestinationLatLng = _mapCenter;
-          _nearbySpots = _generateSpotsAround(_mapCenter, cleanQuery);
-          _selectedSpotId = _nearbySpots.first.id;
-          _isSearchingLocation = false;
-        });
-      }
+  List<LatLng> _curvedInterpolation(LatLng s, LatLng e) {
+    final pts = <LatLng>[];
+    const n = 20;
+    final mLat = (s.latitude + e.latitude) / 2;
+    final mLng = (s.longitude + e.longitude) / 2;
+    final dx = e.longitude - s.longitude;
+    final dy = e.latitude - s.latitude;
+    final norm = math.sqrt(dx * dx + dy * dy);
+    final off = (norm > 0) ? norm * 0.06 : 0.001;
+    final cLat = mLat - (dx / (norm > 0 ? norm : 1)) * off;
+    final cLng = mLng + (dy / (norm > 0 ? norm : 1)) * off;
+    for (int i = 0; i <= n; i++) {
+      final t = i / n;
+      pts.add(LatLng(
+        (1 - t) * (1 - t) * s.latitude + 2 * (1 - t) * t * cLat + t * t * e.latitude,
+        (1 - t) * (1 - t) * s.longitude + 2 * (1 - t) * t * cLng + t * t * e.longitude,
+      ));
     }
-  }
-
-  // ── Zoom In / Zoom Out Controls ───────────────────────────────────────
-  void _zoomIn() {
-    try {
-      final currentZoom = _mapController.camera.zoom;
-      if (currentZoom < 18.0) {
-        _mapController.move(_mapController.camera.center, currentZoom + 1.0);
-      }
-    } catch (_) {}
-  }
-
-  void _zoomOut() {
-    try {
-      final currentZoom = _mapController.camera.zoom;
-      if (currentZoom > 3.0) {
-        _mapController.move(_mapController.camera.center, currentZoom - 1.0);
-      }
-    } catch (_) {}
+    return pts;
   }
 
   List<SearchParkingSpot> get _displayedSpots {
-    return _nearbySpots.where((spot) {
-      if (_filterCovered && !spot.isCovered) return false;
-      if (_filterCctv && !spot.hasCctv) return false;
+    return _allSpots.where((s) {
+      if (_filterCovered && !s.isCovered) return false;
+      if (_spotFilter == 'on_route' && !s.isOnRoute) return false;
       return true;
     }).toList();
   }
 
-  void _showFilters() {
-    final l = AppLocalizations.of(context);
-    final isEn = l != null;
+  void _zoomIn() { try { final z = _mapController.camera.zoom; if (z < 18) _mapController.move(_mapController.camera.center, z + 1); } catch (_) {} }
+  void _zoomOut() { try { final z = _mapController.camera.zoom; if (z > 3) _mapController.move(_mapController.camera.center, z - 1); } catch (_) {} }
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            return Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    isEn ? l.filters : 'Filters',
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 20),
-                  SwitchListTile(
-                    title: Text(
-                      isEn ? l.compatibleWithMyVehicle : 'Compatible with my vehicle',
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    value: _filterCompatible,
-                    onChanged: (val) {
-                      setSheetState(() => _filterCompatible = val);
-                      setState(() => _filterCompatible = val);
-                    },
-                    activeThumbColor: AppTheme.accentGold,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  SwitchListTile(
-                    title: Text(
-                      isEn ? l.coveredParking : 'Covered Parking',
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    value: _filterCovered,
-                    onChanged: (val) {
-                      setSheetState(() => _filterCovered = val);
-                      setState(() => _filterCovered = val);
-                    },
-                    activeThumbColor: AppTheme.accentGold,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  SwitchListTile(
-                    title: Text(
-                      isEn ? l.cctvSurveillance : 'CCTV Surveillance',
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    value: _filterCctv,
-                    onChanged: (val) {
-                      setSheetState(() => _filterCctv = val);
-                      setState(() => _filterCctv = val);
-                    },
-                    activeThumbColor: AppTheme.accentGold,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(isEn ? l.applyFilters : 'Apply Filters'),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
+  // ─────────────────────────────────────────────────────────────────────
+  // BUILD
+  // ─────────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final spots = _displayedSpots;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onRouteCount = _allSpots.where((s) => s.isOnRoute).length;
+    final panelBg = isDark ? const Color(0xFF0F201C) : Colors.white;
+    final subtitleC = isDark ? const Color(0xFFAAC7BF) : const Color(0xFF5A7A72);
 
-    // Build OpenStreetMap markers
+    // ── Markers ──────────────────────────────────────────────────────────
     final markers = <Marker>[
-      // 1. Device GPS user location marker
-      if (_userDeviceLocation != null)
-        Marker(
-          point: _userDeviceLocation!,
-          width: 44,
-          height: 44,
-          child: Container(
-            decoration: BoxDecoration(
-              color: (isDark ? AppTheme.accentGold : AppTheme.forestGreen).withValues(alpha: 0.25),
-              shape: BoxShape.circle,
-              border: Border.all(color: isDark ? AppTheme.accentGold : AppTheme.forestGreen, width: 2.5),
-            ),
-            child: Center(
-              child: Icon(Icons.my_location_rounded, color: isDark ? AppTheme.accentGold : AppTheme.forestGreen, size: 22),
+      // Source – Google Maps blue pulsing dot style
+      Marker(
+        point: _sourceLatLng,
+        width: 28, height: 28,
+        child: IgnorePointer(
+          child: Center(
+            child: Container(
+              width: 22, height: 22,
+              decoration: BoxDecoration(
+                color: _gmBlue,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 3),
+                boxShadow: [BoxShadow(color: _gmBlue.withValues(alpha: 0.4), blurRadius: 12, spreadRadius: 2)],
+              ),
             ),
           ),
         ),
+      ),
 
-      // 2. Searched Destination pin (Exact searched location)
-      if (_searchedDestinationLatLng != null)
-        Marker(
-          point: _searchedDestinationLatLng!,
-          width: 170,
-          height: 60,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEF4444),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.location_on_rounded, color: Colors.white, size: 14),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        _searchedDestinationTitle ?? 'Destination',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+      // Destination – Google Maps red pin
+      Marker(
+        point: _destLatLng,
+        width: 44,
+        height: 52,
+        alignment: Alignment.topCenter,
+        child: IgnorePointer(
+          child: Icon(
+            Icons.location_pin,
+            size: 48,
+            color: _gmRed,
+            shadows: const [
+              Shadow(
+                color: Colors.black38,
+                blurRadius: 6,
+                offset: Offset(0, 3),
               ),
-              const Icon(Icons.arrow_drop_down, color: Color(0xFFEF4444), size: 18),
             ],
           ),
         ),
+      ),
 
-      // 3. Nearby Parking Spot Markers with dynamic pricing tags
+      // Parking spots along route (Google Maps style POI badges)
       ...spots.map((spot) {
         final isSelected = _selectedSpotId == spot.id;
-        final bg = isSelected
-            ? (isDark ? AppTheme.butter : AppTheme.forestGreen)
-            : (isDark ? const Color(0xFF143B33) : AppTheme.butterCream);
-        final fg = isSelected
-            ? (isDark ? AppTheme.forestGreenDark : AppTheme.butter)
-            : (isDark ? AppTheme.accentGold : AppTheme.forestGreen);
-        final borderColor = isSelected
-            ? (isDark ? AppTheme.accentGold : AppTheme.butter)
-            : (isDark ? const Color(0xFF23695B) : AppTheme.borderLight);
-
         return Marker(
           point: spot.position,
-          width: isSelected ? 116 : 102,
-          height: 44,
+          width: isSelected ? 76 : 68,
+          height: 38,
+          alignment: Alignment.topCenter,
           child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: () {
-              setState(() => _selectedSpotId = spot.id);
+              setState(() {
+                _selectedSpotId = spot.id;
+                _routedSpot = spot;
+              });
               _mapController.move(spot.position, 16.0);
             },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: borderColor,
-                  width: isSelected ? 2.0 : 1.2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.22),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? _gmGreen
+                        : (isDark ? const Color(0xFF1B3830) : Colors.white),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
                       color: isSelected
-                          ? (isDark ? AppTheme.forestGreenDark : AppTheme.butter.withValues(alpha: 0.2))
-                          : (isDark ? const Color(0xFF0D2520) : AppTheme.forestGreen.withValues(alpha: 0.12)),
-                      shape: BoxShape.circle,
+                          ? Colors.white
+                          : (spot.isOnRoute ? _gmGreen : const Color(0xFFBDC1C6)),
+                      width: isSelected ? 2.0 : 1.5,
                     ),
-                    child: Center(
-                      child: Text(
-                        'P',
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: isSelected ? 0.35 : 0.2),
+                        blurRadius: isSelected ? 8 : 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.local_parking_rounded,
+                        size: 13,
+                        color: isSelected
+                            ? Colors.white
+                            : (spot.isOnRoute ? _gmGreen : (isDark ? AppTheme.butter : AppTheme.forestGreen)),
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '₹${spot.ratePerHour.toInt()}',
                         style: TextStyle(
-                          color: fg,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w900,
-                          fontSize: 12,
+                          color: isSelected
+                              ? Colors.white
+                              : (isDark ? AppTheme.butter : AppTheme.forestGreen),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '₹${spot.ratePerHour.toInt()}/h',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                      color: fg,
-                    ),
+                ),
+                Container(
+                  width: 5,
+                  height: 5,
+                  margin: const EdgeInsets.only(top: 1),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? _gmGreen
+                        : (spot.isOnRoute ? _gmGreen : (isDark ? Colors.grey.shade400 : Colors.grey.shade700)),
+                    shape: BoxShape.circle,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
@@ -604,506 +733,856 @@ class _SearchScreenState extends State<SearchScreen> {
     ];
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         children: [
-          // ── 1. OpenStreetMap (OSM) Live Tile Layer ────────────────────
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: _mapCenter,
-              initialZoom: 14.5,
-              minZoom: 3.0,
-              maxZoom: 18.0,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all,
+          // ═══════════════════════════════════════════════════════════════
+          // 1. MAP
+          // ═══════════════════════════════════════════════════════════════
+          Positioned.fill(
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _destLatLng,
+                initialZoom: 14.0,
+                minZoom: 3, maxZoom: 19,
+                interactionOptions: const InteractionOptions(flags: InteractiveFlag.all),
+                onTap: (_, __) {
+                  // Dismiss search results on map tap
+                  if (_searchResults.isNotEmpty) setState(() { _searchResults.clear(); _activeSearchField = 'none'; });
+                },
               ),
-            ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.parksync.app',
-              ),
-              MarkerLayer(markers: markers),
-            ],
-          ),
-
-          // OSM Attribution Badge
-          Positioned(
-            right: 8,
-            top: MediaQuery.paddingOf(context).top + 130,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: const Text(
-                '© OpenStreetMap contributors',
-                style: TextStyle(color: Colors.white70, fontSize: 9),
-              ),
-            ),
-          ),
-
-          // ── 2. Top Interactive OpenStreetMap Search Bar + Auto-detect Chip
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      NeumorphicIconBadge(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        size: 44,
-                        iconSize: 18,
-                        color: isDark ? null : AppTheme.butter,
-                        iconColor: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                        onTap: () => context.pop(),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: NeumorphicCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          radius: 16,
-                          color: isDark ? null : AppTheme.butter,
-                          child: Row(
-                            children: [
-                              if (_isSearchingLocation)
-                                SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                                  ),
-                                )
-                              else
-                                Icon(
-                                  Icons.search_rounded,
-                                  size: 20,
-                                  color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                                ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: TextField(
-                                  controller: _searchCtrl,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                                  ),
-                                  decoration: InputDecoration(
-                                    hintText: 'Search city, landmark, or area (OSM)...',
-                                    hintStyle: TextStyle(
-                                      color: isDark ? const Color(0xFFA5C9C1) : AppTheme.textMutedLight,
-                                      fontSize: 13,
-                                    ),
-                                    filled: true,
-                                    fillColor: Colors.transparent,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                                  ),
-                                  onSubmitted: (val) => _searchOpenStreetMap(val),
-                                  onChanged: (val) => setState(() {}),
-                                ),
-                              ),
-                              if (_searchCtrl.text.isNotEmpty)
-                                IconButton(
-                                  icon: const Icon(Icons.clear_rounded, size: 18),
-                                  color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                                  onPressed: () {
-                                    _searchCtrl.clear();
-                                    setState(() => _osmSearchResults.clear());
-                                  },
-                                ),
-                              IconButton(
-                                icon: Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 18,
-                                  color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                                ),
-                                tooltip: 'Search location on OpenStreetMap',
-                                onPressed: () => _searchOpenStreetMap(_searchCtrl.text),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      NeumorphicIconBadge(
-                        icon: Icons.tune_rounded,
-                        size: 44,
-                        iconSize: 20,
-                        color: isDark ? null : AppTheme.butter,
-                        iconColor: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                        onTap: _showFilters,
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  // Quick Auto-Detect Location Pill Button
-                  Row(
-                    children: [
-                      const SizedBox(width: 52),
-                      NeumorphicCard(
-                        onTap: _isDetectingGps ? null : () => _detectCurrentLocation(),
-                        radius: 20,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                        color: isDark ? null : AppTheme.butter,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_isDetectingGps)
-                              SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                                ),
-                              )
-                            else
-                              Icon(
-                                Icons.my_location_rounded,
-                                size: 13,
-                                color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                              ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _isDetectingGps ? 'Detecting GPS location...' : 'Auto-detect my location',
-                              style: TextStyle(
-                                color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // OpenStreetMap Instant Nominatim Suggestions Dropdown
-                  if (_osmSearchResults.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(top: 8, left: 48, right: 48),
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Theme.of(context).dividerTheme.color ?? (isDark ? AppTheme.borderDark : AppTheme.borderLight),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: _osmSearchResults.map((item) {
-                          return ListTile(
-                            dense: true,
-                            leading: Icon(Icons.location_on_rounded, size: 18, color: isDark ? AppTheme.accentGold : AppTheme.forestGreen),
-                            title: Text(
-                              item['name'],
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                            ),
-                            onTap: () {
-                              final lat = item['lat'];
-                              final lon = item['lon'];
-                              final target = LatLng(lat, lon);
-                              final rawName = item['name'].toString();
-                              final parts = rawName.split(',');
-                              final shortName = parts.length > 1
-                                  ? '${parts[0].trim()}, ${parts[1].trim()}'
-                                  : parts.first.trim();
-
-                              setState(() {
-                                _mapCenter = target;
-                                _searchedDestinationTitle = shortName;
-                                _searchedDestinationLatLng = target;
-                                _searchCtrl.text = shortName;
-                                _nearbySpots = _generateSpotsAround(target, parts.first.trim());
-                                _selectedSpotId = _nearbySpots.first.id;
-                                _osmSearchResults.clear();
-                              });
-                              _mapController.move(target, 15.5);
-                            },
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-
-          // ── 3. Floating Map Controls (Zoom In/Out + Auto-Detect GPS) ────
-          Positioned(
-            right: 14,
-            bottom: 236, // Placed directly above the parking cards carousel
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                // Auto-Detect Current GPS Location Button
-                _buildMapFloatingButton(
-                  icon: Icons.my_location_rounded,
-                  tooltip: 'Auto-detect my location',
-                  onPressed: _isDetectingGps ? null : () => _detectCurrentLocation(),
-                  isAccent: true,
-                  isLoading: _isDetectingGps,
+                TileLayer(
+                  urlTemplate: _tileUrl,
+                  userAgentPackageName: 'com.parksync.app',
+                  maxNativeZoom: 19, maxZoom: 19,
+                  panBuffer: 1, keepBuffer: 5,
+                  tileDisplay: const TileDisplay.instantaneous(),
+                  evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                 ),
-                const SizedBox(height: 12),
-                // Zoom In (+) Button
-                _buildMapFloatingButton(
-                  icon: Icons.add_rounded,
-                  tooltip: 'Zoom in',
-                  onPressed: _zoomIn,
-                ),
-                const SizedBox(height: 6),
-                // Zoom Out (-) Button
-                _buildMapFloatingButton(
-                  icon: Icons.remove_rounded,
-                  tooltip: 'Zoom out',
-                  onPressed: _zoomOut,
-                ),
+                if (_routePoints.isNotEmpty)
+                  IgnorePointer(
+                    child: PolylineLayer(polylines: [
+                      Polyline(points: _routePoints, strokeWidth: 8, color: _gmBlue.withValues(alpha: 0.3), strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                      Polyline(points: _routePoints, strokeWidth: 5, color: _gmBlue, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                    ]),
+                  ),
+                MarkerLayer(markers: markers),
               ],
             ),
           ),
 
-          // ── 4. Bottom Parking Carousel Cards ──────────────────────────
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              child: Container(
-                height: 220,
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          // ESRI attribution
+          Positioned(
+            right: 8, bottom: _isNavigating ? 95 : 210,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(3)),
+              child: const Text('© Esri, OpenStreetMap', style: TextStyle(color: Colors.white60, fontSize: 8)),
+            ),
+          ),
+
+          // ═══════════════════════════════════════════════════════════════
+          // 2. TOP PANEL — Google Maps style
+          // ═══════════════════════════════════════════════════════════════
+          if (!_isNavigating)
+            Positioned(
+              top: 0, left: 0, right: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Heading showing matching spots count and destination
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 2.0),
-                      child: Row(
+                    // ── Dual search card ───────────────────────────────────
+                    Container(
+                      decoration: BoxDecoration(
+                        color: panelBg,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.15), blurRadius: 16, offset: const Offset(0, 4))],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: AppTheme.success,
-                              shape: BoxShape.circle,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(6, 6, 8, 4),
+                            child: Row(
+                              children: [
+                                // Back arrow
+                                IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                                  icon: Icon(Icons.arrow_back_rounded, size: 22, color: isDark ? AppTheme.butter : AppTheme.forestGreen),
+                                  onPressed: () {
+                                    if (context.canPop()) {
+                                      context.pop();
+                                    } else {
+                                      context.go('/guest-home');
+                                    }
+                                  },
+                                  splashRadius: 18,
+                                ),
+                                // Vertical dots column (Google Maps style)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 10, height: 10,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: _gmBlue, width: 2.5),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Container(width: 2, height: 3, color: isDark ? Colors.grey.shade600 : Colors.grey.shade400),
+                                      const SizedBox(height: 2),
+                                      Container(width: 2, height: 3, color: isDark ? Colors.grey.shade600 : Colors.grey.shade400),
+                                      const SizedBox(height: 2),
+                                      Container(width: 2, height: 3, color: isDark ? Colors.grey.shade600 : Colors.grey.shade400),
+                                      const SizedBox(height: 3),
+                                      const Icon(Icons.location_on, size: 13, color: _gmRed),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                // Source & Destination inputs
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      _buildSearchField(
+                                        controller: _sourceCtrl,
+                                        hint: 'Choose starting point',
+                                        isDark: isDark,
+                                        field: 'source',
+                                        trailing: _isDetectingGps
+                                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                          : IconButton(
+                                              padding: EdgeInsets.zero,
+                                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                              icon: Icon(Icons.my_location_rounded, size: 18, color: _gmBlue),
+                                              onPressed: () => _detectCurrentLocation(),
+                                              splashRadius: 16,
+                                              tooltip: 'Use GPS',
+                                            ),
+                                      ),
+                                      Divider(height: 1, indent: 0, endIndent: 0, color: isDark ? Colors.grey.shade700 : Colors.grey.shade300),
+                                      _buildSearchField(
+                                        controller: _destCtrl,
+                                        hint: 'Choose destination',
+                                        isDark: isDark,
+                                        field: 'dest',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                // Swap button with circular touch container
+                                Container(
+                                  width: 34, height: 34,
+                                  decoration: BoxDecoration(
+                                    color: isDark ? const Color(0xFF1E3A32) : const Color(0xFFF0F4F8),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                    icon: Icon(Icons.swap_vert_rounded, size: 20, color: isDark ? AppTheme.accentGold : _gmBlue),
+                                    onPressed: _swapSourceDest,
+                                    splashRadius: 17,
+                                    tooltip: 'Swap locations',
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '${spots.length} bays available near ${_searchedDestinationTitle ?? 'area'}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+
+                          // Hairline divider above transport tabs
+                          Divider(height: 1, thickness: 0.6, color: isDark ? Colors.grey.shade800 : Colors.grey.shade200),
+
+                          // ── Transport Mode Tabs (Google Maps Exact Style with Durations) ───────
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            child: Row(
+                              children: TransportMode.values.map((mode) {
+                                final active = _transportMode == mode;
+                                final modeDuration = _getDurationForMode(mode);
+                                return Expanded(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      setState(() => _transportMode = mode);
+                                      _calculateRoute();
+                                    },
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 180),
+                                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                                      padding: const EdgeInsets.symmetric(vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: active
+                                            ? (isDark ? _gmBlue.withValues(alpha: 0.25) : const Color(0xFFE8F0FE))
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: active ? _gmBlue : Colors.transparent,
+                                          width: active ? 1.5 : 0,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            mode.icon,
+                                            size: 20,
+                                            color: active ? _gmBlue : (isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '$modeDuration min',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                                              color: active ? _gmBlue : (isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 6),
 
-                    // Cards list
-                    Expanded(
-                      child: spots.isEmpty
-                          ? Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 20),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.surface,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: Theme.of(context).dividerTheme.color ?? (isDark ? AppTheme.borderDark : AppTheme.borderLight),
-                                ),
+                    // ── Search suggestions dropdown ────────────────────────
+                    if (_searchResults.isNotEmpty)
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        constraints: const BoxConstraints(maxHeight: 220),
+                        decoration: BoxDecoration(
+                          color: panelBg,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 12, offset: const Offset(0, 4))],
+                        ),
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          children: _searchResults.map((item) {
+                            return ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              leading: Icon(
+                                Icons.location_on_outlined,
+                                size: 20,
+                                color: _activeSearchField == 'source' ? _gmBlue : _gmRed,
                               ),
-                              child: const Center(
-                                child: Text('No parking bays match the active filters.'),
+                              title: Text(
+                                item['name'],
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: isDark ? Colors.white : Colors.black87),
                               ),
-                            )
-                          : ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              itemCount: spots.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 12),
-                              itemBuilder: (context, index) {
-                                final spot = spots[index];
-                                final isSelected = _selectedSpotId == spot.id;
-                                return _buildSearchCard(context, spot, isDark, isSelected);
-                              },
-                            ),
-                    ),
+                              onTap: () => _selectResult(item),
+                            );
+                          }).toList(),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
 
-  Widget _buildMapFloatingButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onPressed,
-    bool isAccent = false,
-    bool isLoading = false,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return NeumorphicIconBadge(
-      icon: icon,
-      size: 46,
-      iconSize: 22,
-      color: isDark ? null : AppTheme.butter,
-      iconColor: isAccent
-          ? (isDark ? AppTheme.accentGold : AppTheme.forestGreen)
-          : (isDark ? AppTheme.butter : AppTheme.forestGreen),
-      onTap: onPressed,
-    );
-  }
-
-  Widget _buildSearchCard(BuildContext context, SearchParkingSpot spot, bool isDark, bool isSelected) {
-    return SizedBox(
-      width: 290,
-      child: NeumorphicCard(
-        radius: 18,
-        padding: const EdgeInsets.all(14.0),
-        onTap: () {
-          setState(() => _selectedSpotId = spot.id);
-          _mapController.move(spot.position, 16.0);
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    spot.name,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Text(
-                  '₹${spot.ratePerHour.toInt()}/hr',
-                  style: TextStyle(
-                    color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              '${spot.distanceKm} km away • ${spot.area}',
-              style: TextStyle(
-                color: isDark ? const Color(0xFFD6EAE5) : AppTheme.textSecondaryLight,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const Spacer(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          // ═══════════════════════════════════════════════════════════════
+          // 2B. ACTIVE IN-DRIVE NAVIGATION HEADER (Turn-by-Turn Mode)
+          // ═══════════════════════════════════════════════════════════════
+          if (_isNavigating)
+            Positioned(
+              top: 0, left: 0, right: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: AppTheme.success.withValues(alpha: isDark ? 0.22 : 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: AppTheme.success.withValues(alpha: isDark ? 0.45 : 0.25),
-                    ),
+                    color: const Color(0xFF0D5E36),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.verified_rounded,
-                        size: 11,
-                        color: AppTheme.success,
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.turn_right_rounded, color: Colors.white, size: 28),
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${spot.availableBays} bays free ✓',
-                        style: const TextStyle(
-                          color: AppTheme.success,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'In 150 m',
+                              style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              'Head toward $_destTitle',
+                              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.speed_rounded, color: Colors.white, size: 14),
+                            SizedBox(width: 4),
+                            Text('28 km/h', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                NeumorphicButton(
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  onPressed: () => context.push('/parking-detail', extra: spot.id),
-                  child: const Text('Book Spot', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+              ),
+            ),
+          ),
+
+          // ═══════════════════════════════════════════════════════════════
+          // 3. ROUTE INFO PILL (Google Maps green banner)
+          // ═══════════════════════════════════════════════════════════════
+          if (_routePoints.isNotEmpty && _searchResults.isEmpty && !_isNavigating)
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 160,
+              left: 12, right: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF13382E) : const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: _gmGreen.withValues(alpha: 0.35),
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.15),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-              ],
+                child: Row(
+                  children: [
+                    Icon(_transportMode.icon, size: 19, color: _gmGreen),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$_routeDurationMinutes min',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '($_routeDistanceKm km)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFFAAC7BF) : const Color(0xFF558B6E),
+                        ),
+                      ),
+                    ),
+                    if (_isCalculatingRoute) ...[
+                      const SizedBox(width: 6),
+                      const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, color: _gmGreen)),
+                    ],
+                    const Spacer(),
+                    ElevatedButton.icon(
+                      onPressed: _startJourney,
+                      icon: const Icon(Icons.navigation_rounded, color: Colors.white, size: 14),
+                      label: const Text('Start', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Colors.white)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _gmGreen,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                        minimumSize: const Size(0, 30),
+                        elevation: 1,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _fitBounds(_routePoints),
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.06),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.crop_free_rounded, size: 16, color: isDark ? Colors.white70 : Colors.black54),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
-            Row(
+
+          // ═══════════════════════════════════════════════════════════════
+          // 4. FLOATING MAP CONTROLS
+          // ═══════════════════════════════════════════════════════════════
+          Positioned(
+            right: 12,
+            bottom: _isNavigating ? 95 : 180,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (spot.isCovered) _buildChip('Covered Bay', isDark),
-                const SizedBox(width: 6),
-                if (spot.hasCctv) _buildChip('CCTV 24/7', isDark),
-                const SizedBox(width: 6),
-                _buildChip('Host Verified ✓', isDark),
+                _fab(Icons.my_location_rounded, isDark, () => _detectCurrentLocation(), highlight: true),
+                const SizedBox(height: 6),
+                _fab(Icons.add_rounded, isDark, _zoomIn),
+                const SizedBox(height: 4),
+                _fab(Icons.remove_rounded, isDark, _zoomOut),
               ],
             ),
-          ],
-        ),
+          ),
+
+          // ═══════════════════════════════════════════════════════════════
+          // 5. BOTTOM SECTION — Parking Bays Along Corridor (Google Maps POI Carousel)
+          // ═══════════════════════════════════════════════════════════════
+          if (!_isNavigating)
+            Positioned(
+              left: 0, right: 0, bottom: 8,
+              child: SafeArea(
+                child: Container(
+                  color: Colors.transparent,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Action Row: Filter Chips
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            _filterChip('🚗 On Route ($onRouteCount)', _spotFilter == 'on_route', () => setState(() => _spotFilter = 'on_route'), isDark),
+                            const SizedBox(width: 6),
+                            _filterChip('All (${_allSpots.length})', _spotFilter == 'all', () => setState(() => _spotFilter = 'all'), isDark),
+                            const SizedBox(width: 6),
+                            _filterChip('🏠 Covered', _filterCovered, () => setState(() => _filterCovered = !_filterCovered), isDark),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+
+                      // Floating Parking Carousel Cards
+                      SizedBox(
+                        height: 128,
+                        child: spots.isEmpty
+                            ? Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? const Color(0xFF0F2B25) : Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 6)],
+                                  ),
+                                  child: Text('No parking bays found on this segment.', style: TextStyle(color: subtitleC, fontWeight: FontWeight.w600, fontSize: 12)),
+                                ),
+                              )
+                            : ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                itemCount: spots.length,
+                                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                itemBuilder: (_, i) => _spotCard(spots[i], isDark),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // ═══════════════════════════════════════════════════════════════
+          // 5B. ACTIVE IN-DRIVE NAVIGATION BOTTOM CARD (End Journey)
+          // ═══════════════════════════════════════════════════════════════
+          if (_isNavigating)
+            Positioned(
+              left: 0, right: 0, bottom: 0,
+              child: SafeArea(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF0F2B25) : Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 14,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  _etaString,
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w900,
+                                    color: isDark ? Colors.white : Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: _gmGreen.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'ETA',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: _gmGreen,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$_routeDurationMinutes min • $_routeDistanceKm km remaining',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? const Color(0xFFAAC7BF) : Colors.grey.shade600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      // End Journey Button
+                      ElevatedButton.icon(
+                        onPressed: _endJourney,
+                        icon: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
+                        label: const Text(
+                          'End Journey',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD32F2F),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          elevation: 3,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildChip(String text, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF143B33) : Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: isDark ? const Color(0xFF23695B).withValues(alpha: 0.5) : AppTheme.borderLight,
-          width: 0.8,
-        ),
+  // ─────────────────────────────────────────────────────────────────────
+  // Sub-widgets
+  // ─────────────────────────────────────────────────────────────────────
+  Widget _buildSearchField({
+    required TextEditingController controller,
+    required String hint,
+    required bool isDark,
+    required String field,
+    Widget? trailing,
+  }) {
+    return SizedBox(
+      height: 44,
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: isDark ? Colors.white : Colors.black87),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: hint,
+                hintStyle: TextStyle(color: isDark ? Colors.grey.shade500 : Colors.grey.shade500, fontSize: 13, fontWeight: FontWeight.w400),
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              onChanged: (v) => _searchLocation(v, field),
+              onSubmitted: (v) => _searchLocation(v, field),
+              onTap: () => setState(() { _activeSearchField = field; }),
+            ),
+          ),
+          if (trailing != null) trailing,
+          if (controller.text.isNotEmpty && trailing == null)
+            IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              icon: Icon(Icons.clear_rounded, size: 16, color: isDark ? Colors.grey.shade500 : Colors.grey.shade600),
+              onPressed: () { controller.clear(); setState(() => _searchResults.clear()); },
+              splashRadius: 14,
+            ),
+        ],
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
+    );
+  }
+
+  Widget _fab(IconData icon, bool isDark, VoidCallback onTap, {bool highlight = false}) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: 42, height: 42,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1B3830) : Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 6, offset: const Offset(0, 2))],
+        ),
+        child: Icon(icon, size: 20, color: highlight ? _gmBlue : (isDark ? AppTheme.butter : AppTheme.forestGreen)),
+      ),
+    );
+  }
+
+  Widget _filterChip(String label, bool active, VoidCallback onTap, bool isDark) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: active
+              ? (isDark ? _gmGreen.withValues(alpha: 0.2) : _gmGreen.withValues(alpha: 0.12))
+              : (isDark ? const Color(0xFF1B3830) : Colors.white),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: active ? _gmGreen : (isDark ? const Color(0xFF2A5A4E) : const Color(0xFFD0D5DD)), width: active ? 1.5 : 1),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))],
+        ),
+        child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: active ? _gmGreen : (isDark ? AppTheme.butter : AppTheme.forestGreen))),
+      ),
+    );
+  }
+
+  Widget _spotCard(SearchParkingSpot spot, bool isDark) {
+    final isSelected = _selectedSpotId == spot.id;
+
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedSpotId = spot.id;
+          _routedSpot = spot;
+        });
+        _mapController.move(spot.position, 16.0);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: 272,
+        height: 124,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? const Color(0xFF14402F) : const Color(0xFFF0FDF4))
+              : (isDark ? const Color(0xFF13362E) : Colors.white),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? _gmGreen : (isDark ? const Color(0xFF2E6556) : const Color(0xFFE0E0E0)),
+            width: isSelected ? 2 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.1),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            // Top: On-route badge + Price
+            Row(
+              children: [
+                if (spot.isOnRoute)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: _gmGreen.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.route_rounded, size: 10, color: _gmGreen),
+                        const SizedBox(width: 3),
+                        Text(
+                          'ON ROUTE • ${spot.detourMeters}m off',
+                          style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: _gmGreen),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Text(
+                    '${spot.distanceKm} km away',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFFAAC7BF) : Colors.grey.shade600,
+                    ),
+                  ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppTheme.accentGold.withValues(alpha: 0.15) : const Color(0xFFFFF8E1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '₹${spot.ratePerHour.toInt()}/hr',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11,
+                      color: isDark ? AppTheme.accentGold : const Color(0xFFE65100),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // Middle: Name & route hint
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  spot.name,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  spot.routeHint ?? '${spot.distanceKm} km • ${spot.area}',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: isDark ? const Color(0xFFAAC7BF) : Colors.grey.shade600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+
+            // Bottom row: bays counter + actions
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: _gmGreen.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.check_circle_rounded, size: 11, color: _gmGreen),
+                      const SizedBox(width: 3),
+                      Text('${spot.availableBays} bays', style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: _gmGreen)),
+                    ],
+                  ),
+                ),
+                if (spot.isCovered) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.roofing_rounded, size: 13, color: isDark ? AppTheme.butter : AppTheme.forestGreen),
+                ],
+                const Spacer(),
+                SizedBox(
+                  height: 26,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      side: BorderSide(color: _gmBlue.withValues(alpha: 0.6)),
+                      foregroundColor: _gmBlue,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: () => _calculateRoute(toDest: spot.position, targetSpot: spot),
+                    icon: const Icon(Icons.directions_rounded, size: 12),
+                    label: const Text('Route', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 10)),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                SizedBox(
+                  height: 26,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      backgroundColor: _gmBlue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: () => context.push('/parking-detail', extra: spot.id),
+                    child: const Text('Book', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10)),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

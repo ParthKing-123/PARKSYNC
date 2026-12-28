@@ -6,6 +6,11 @@ export const mockPaymentSuccess = async (req: Request, res: Response): Promise<v
     const userId = (req as any).user.userId;
     const { bookingId } = req.body;
 
+    if (process.env.NODE_ENV === 'production') {
+      res.status(403).json({ error: 'Mock payment endpoint is disabled in production' });
+      return;
+    }
+
     const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
 
     if (!booking || booking.userId !== userId) {

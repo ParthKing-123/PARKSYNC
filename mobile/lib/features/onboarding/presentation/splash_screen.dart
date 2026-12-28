@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../core/user_state_service.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/parksync_logo.dart';
 
+/// Exact Splash Screen matching attached screenshot:
+/// Pure white background, centered black rounded-square ParkSync logo mark,
+/// bold "ParkSync" wordmark (black + yellow), and "Find • Reserve • Park" tagline.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -10,148 +15,103 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMixin {
-  late AnimationController _mainController;
-  late Animation<double> _carDriveIn;
-  late Animation<double> _carMorph;
-  late Animation<double> _logoScale;
-  late Animation<double> _logoOpacity;
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+  late final Animation<double> _fade;
 
   @override
   void initState() {
     super.initState();
-
-    _mainController = AnimationController(
+    _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2500),
+      duration: const Duration(milliseconds: 900),
     );
+    _scale = CurvedAnimation(parent: _controller, curve: Curves.easeOutBack);
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _controller.forward();
 
-    // 1. Car drives in fast from left (0 to 1)
-    _carDriveIn = Tween<double>(begin: -300, end: 0).animate(
-      CurvedAnimation(
-        parent: _mainController,
-        curve: const Interval(0.0, 0.4, curve: Curves.easeOutCubic),
-      ),
-    );
-
-    // 2. Car morphs/scales down to 0 (1 to 0)
-    _carMorph = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _mainController,
-        curve: const Interval(0.5, 0.7, curve: Curves.easeInExpo),
-      ),
-    );
-
-    // 3. Logo bursts out (0 to 1)
-    _logoScale = Tween<double>(begin: 0.5, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _mainController,
-        curve: const Interval(0.65, 1.0, curve: Curves.elasticOut),
-      ),
-    );
-
-    // Logo fades in
-    _logoOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _mainController,
-        curve: const Interval(0.65, 0.8, curve: Curves.easeIn),
-      ),
-    );
-
-    _mainController.forward().then((_) {
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) context.go('/guest-home');
-      });
+    Future.delayed(const Duration(milliseconds: 1900), () {
+      if (!mounted) return;
+      if (UserStateService.instance.isLoggedIn) {
+        context.go('/home');
+      } else {
+        context.go('/home');
+      }
     });
   }
 
   @override
   void dispose() {
-    _mainController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: AppTheme.white,
       body: Center(
-        child: AnimatedBuilder(
-          animation: _mainController,
-          builder: (context, child) {
-            return Stack(
-              alignment: Alignment.center,
+        child: FadeTransition(
+          opacity: _fade,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.9, end: 1.0).animate(_scale),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // Phase 1 & 2: The Car
-                if (_carMorph.value > 0)
-                  Transform.translate(
-                    offset: Offset(_carDriveIn.value, 0),
-                    child: Transform.scale(
-                      scale: _carMorph.value,
-                      child: Icon(
-                        CupertinoIcons.car_detailed,
-                        size: 80,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-
-                // Phase 3: The Logo
-                if (_logoOpacity.value > 0)
-                  Opacity(
-                    opacity: _logoOpacity.value,
-                    child: Transform.scale(
-                      scale: _logoScale.value,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 88,
-                            height: 88,
-                            decoration: BoxDecoration(
-                              color: isDark ? AppTheme.forestSurface : AppTheme.butterCream,
-                              shape: BoxShape.circle,
-                              boxShadow: AppTheme.neumorphicShadows(isDark: isDark, distance: 6, blur: 16),
-                              border: Border.all(
-                                color: isDark ? AppTheme.forestHighlight : AppTheme.butterHighlight,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Center(
-                              child: Icon(
-                                Icons.local_parking_rounded,
-                                size: 48,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          Text(
-                            'ParkSync',
-                            style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.5,
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Smart Parking Marketplace for India',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.2,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                const ParkSyncLogoMark(size: 168),
+                const SizedBox(height: 28),
+                const ParkSyncWordmark(fontSize: 40),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    _TaglineWord('Find'),
+                    _TaglineDot(),
+                    _TaglineWord('Reserve'),
+                    _TaglineDot(),
+                    _TaglineWord('Park'),
+                  ],
+                ),
               ],
-            );
-          },
+            ),
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _TaglineWord extends StatelessWidget {
+  final String text;
+  const _TaglineWord(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: GoogleFonts.plusJakartaSans(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        color: AppTheme.ink,
+        letterSpacing: 1.4,
+      ),
+    );
+  }
+}
+
+class _TaglineDot extends StatelessWidget {
+  const _TaglineDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 10),
+      width: 5,
+      height: 5,
+      decoration: const BoxDecoration(
+        color: AppTheme.yellow,
+        shape: BoxShape.circle,
       ),
     );
   }

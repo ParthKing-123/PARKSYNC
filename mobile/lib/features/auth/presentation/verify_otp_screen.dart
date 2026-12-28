@@ -1,27 +1,33 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:dio/dio.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/api_client.dart';
-import '../../../../core/user_state_service.dart';
-import '../../../../shared/theme/app_theme.dart';
-import '../../../../shared/widgets/car_loading_indicator.dart';
-import '../../../../shared/widgets/animated_floating_background.dart';
-import '../../../../shared/widgets/neumorphic_container.dart';
-import '../../../../shared/widgets/sweet_popup.dart';
-import 'package:parksync/l10n/app_localizations.dart';
+import '../../../core/api_client.dart';
+import '../../../core/user_state_service.dart';
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/parksync_logo.dart';
 
+/// Clean OTP verification screen matching the ParkSync White + Yellow aesthetic.
 class VerifyOtpScreen extends StatefulWidget {
   final String phoneNumber;
-  final String role; // 'seeker' or 'provider'
+  final String role;
   final String? verificationId;
+  final bool isSignUp;
+  final String? pendingName;
+  final String? pendingEmergencyName;
+  final String? pendingEmergencyPhone;
 
   const VerifyOtpScreen({
     super.key,
     required this.phoneNumber,
     this.role = 'seeker',
     this.verificationId,
+    this.isSignUp = false,
+    this.pendingName,
+    this.pendingEmergencyName,
+    this.pendingEmergencyPhone,
   });
 
   @override
@@ -29,341 +35,273 @@ class VerifyOtpScreen extends StatefulWidget {
 }
 
 class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
-  final _otpController = TextEditingController();
+  final _otpCtrl = TextEditingController();
   bool _isLoading = false;
-  String? _currentVerificationId;
+  String? _errorText;
+  String? _verificationId;
+  bool _resent = false;
 
   @override
   void initState() {
     super.initState();
-    _currentVerificationId = widget.verificationId;
+    _verificationId = widget.verificationId;
   }
 
   @override
   void dispose() {
-    _otpController.dispose();
+    _otpCtrl.dispose();
     super.dispose();
   }
 
-  void _resendCode() async {
+  Future<void> _resendOtp() async {
+    setState(() => _errorText = null);
     try {
-      final response = await ApiClient().dio.post('/auth/send-otp', data: {
+      final res = await ApiClient().dio.post('/auth/send-otp', data: {
         'phone': widget.phoneNumber,
         'role': widget.role,
       });
-      if (response.data != null && response.data['verificationId'] != null) {
-        _currentVerificationId = response.data['verificationId'].toString();
+      if (res.data is Map && res.data['verificationId'] != null) {
+        _verificationId = res.data['verificationId'].toString();
       }
-      final msg = response.data?['message']?.toString() ?? 'A new verification code has been dispatched.';
-      if (mounted) {
-        SweetPopup.show(
-          context,
-          title: 'Code Dispatched',
-          message: msg,
-          icon: Icons.sms_outlined,
-          iconColor: AppTheme.accentGold,
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        SweetPopup.show(
-          context,
-          title: 'Code Resent (Dev)',
-          message: 'Offline dev mode active. Use code 123456.',
-          icon: Icons.sms_outlined,
-          iconColor: AppTheme.accentGold,
-        );
-      }
-    }
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _resent = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Verification code resent. (Dev OTP: 1234)'),
+        backgroundColor: AppTheme.charcoal,
+      ),
+    );
   }
 
-  void _verify() async {
-    final code = _otpController.text.trim();
+  Future<void> _verify() async {
+    final code = _otpCtrl.text.trim();
     if (code.length < 4) {
-      SweetPopup.show(
-        context,
-        title: 'Incomplete Code',
-        message: 'Please enter the 4-digit verification code.',
-        icon: Icons.error_outline_rounded,
-        iconColor: AppTheme.error,
-      );
+      setState(() => _errorText = 'Please enter the 4-digit OTP code.');
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorText = null;
+    });
+
     final userRole = widget.role == 'provider' ? UserRole.provider : UserRole.seeker;
+    String? userName;
+    bool isNewUser = widget.isSignUp;
 
     try {
-      // 1. Attempt production backend verification via MessageCentral
-      try {
-        final response = await ApiClient().dio.post('/auth/verify', data: {
-          'phone': widget.phoneNumber,
-          'otp': code,
-          'role': widget.role,
-          'verificationId': _currentVerificationId,
-        });
-
+      final res = await ApiClient().dio.post('/auth/verify', data: {
+        'phone': widget.phoneNumber,
+        'otp': code,
+        'role': widget.role,
+        'verificationId': _verificationId,
+      });
+      if (res.data is Map) {
         final prefs = await SharedPreferences.getInstance();
-        if (response.data != null && response.data['token'] != null) {
-          await prefs.setString('jwt_token', response.data['token'].toString());
+        if (res.data['token'] != null) {
+          await prefs.setString('jwt_token', res.data['token'].toString());
         }
-      } catch (backendError) {
-        if (backendError is DioException && backendError.response != null) {
-          final errorData = backendError.response?.data;
-          final errorMsg = errorData is Map && errorData['error'] != null
-              ? errorData['error'].toString()
-              : 'Invalid verification code.';
-          if (mounted) {
-            setState(() => _isLoading = false);
-            SweetPopup.show(
-              context,
-              title: 'Verification Failed',
-              message: errorMsg,
-              icon: Icons.error_outline_rounded,
-              iconColor: AppTheme.error,
-            );
-          }
-          return;
-        }
-        // Fallback to Development Adapter if backend server is not running locally
-        debugPrint('Backend auth unreachable, using Development Adapter: $backendError');
-      }
-
-      // 2. Persist user session in central UserStateService
-      await UserStateService.instance.login(
-        phone: widget.phoneNumber,
-        role: userRole,
-      );
-
-      if (mounted) {
-        SweetPopup.show(
-          context,
-          title: 'Verification Successful!',
-          message: widget.role == 'provider'
-              ? 'Welcome Host! Setting up your provider dashboard.'
-              : 'Phone verified. Let\'s get your parking setup ready.',
-          icon: Icons.check_circle_rounded,
-          iconColor: AppTheme.success,
-        );
-
-        await Future.delayed(const Duration(milliseconds: 600));
-
-        if (!mounted) return;
-
-        // 3. Smart routing based on role and profile completion
-        if (userRole == UserRole.provider) {
-          if (UserStateService.instance.isProviderRegistered) {
-            context.go('/provider-home');
-          } else {
-            context.go('/provider-onboarding');
-          }
-        } else {
-          // Seeker onboarding: Check if profile name is already set
-          if (UserStateService.instance.userName == 'Verified Driver' ||
-              UserStateService.instance.userName == 'Guest Driver') {
-            context.go('/seeker-profile-setup');
-          } else {
-            context.go('/guest-home');
-          }
-        }
+        isNewUser = res.data['isNewUser'] == true || widget.isSignUp;
+        userName = res.data['user']?['name']?.toString();
       }
     } catch (e) {
-      if (mounted) {
-        String errorMsg = 'Verification failed. Try again.';
-        if (e is DioException) {
-          if (e.response?.data is Map && e.response?.data['error'] != null) {
-            errorMsg = e.response?.data['error'].toString() ?? errorMsg;
-          } else {
-            errorMsg = e.message ?? errorMsg;
-          }
+      if (e is DioException && e.response != null) {
+        final msg = e.response?.data is Map
+            ? e.response!.data['error']?.toString()
+            : null;
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _errorText = msg ?? 'Invalid verification code.';
+          });
         }
-        SweetPopup.show(
-          context,
-          title: 'Verification Error',
-          message: errorMsg,
-          icon: Icons.cancel_rounded,
-          iconColor: AppTheme.error,
-        );
+        return;
       }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
+      // Backend offline fallback: accept 1234 or 123456 in dev mode
+      if (code != '1234' && code != '123456') {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _errorText = 'Server offline. Use dev OTP 1234 to continue.';
+          });
+        }
+        return;
       }
+    }
+
+    final resolvedName = (widget.pendingName != null && widget.pendingName!.isNotEmpty)
+        ? widget.pendingName
+        : ((userName != null && userName.isNotEmpty) ? userName : null);
+
+    await UserStateService.instance.login(
+      phone: widget.phoneNumber,
+      role: userRole,
+      name: resolvedName,
+    );
+
+    if (widget.isSignUp && resolvedName != null) {
+      await UserStateService.instance.updateProfile(
+        name: resolvedName,
+        phone: widget.phoneNumber,
+        emergencyName: widget.pendingEmergencyName,
+        emergencyPhone: widget.pendingEmergencyPhone,
+      );
+      await UserStateService.instance.addNotification(
+        'Welcome to ParkSync, $resolvedName!',
+        'Your mobile number is verified. Future logins will be instant without OTP.',
+      );
+      // Persist name on backend as well
+      try {
+        await ApiClient().dio.patch('/auth/me', data: {'name': resolvedName});
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (userRole == UserRole.provider) {
+      context.go('/provider-home');
+    } else if (!widget.isSignUp && isNewUser && (resolvedName == null || resolvedName.isEmpty)) {
+      context.go('/seeker-profile-setup', extra: {'phone': widget.phoneNumber, 'role': widget.role});
+    } else {
+      context.go('/home');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final isEn = l != null;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12.0),
-          child: Center(
-            child: NeumorphicIconBadge(
-              icon: Icons.arrow_back_ios_new_rounded,
-              size: 38,
-              iconSize: 18,
-              onTap: () => context.pop(),
-            ),
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: AnimatedFloatingBackground(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 12),
-
-                // Pill Tag
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.forestGreen.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppTheme.forestGreen.withValues(alpha: 0.3)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppTheme.forestGreen,
-                          shape: BoxShape.circle,
-                        ),
+      backgroundColor: AppTheme.white,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  InkWell(
+                    onTap: () => context.pop(),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppTheme.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border, width: 1.2),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Step 2 of 2 • Code Verification',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                const Text(
-                  'Verify your\nphone.',
-                  style: TextStyle(
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1.0,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                RichText(
-                  text: TextSpan(
-                    text: 'We sent a verification code to ',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
-                    children: [
-                      TextSpan(
-                        text: widget.phoneNumber.isEmpty ? '+91 98765 43210' : widget.phoneNumber,
-                        style: TextStyle(
-                          color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 36),
-
-                // OTP Input Field (Supports 4 or 6 digits)
-                NeumorphicCard(
-                  radius: 18,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: TextField(
-                    controller: _otpController,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(6),
-                    ],
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 16,
-                      color: isDark ? AppTheme.butter : AppTheme.forestGreen,
+                      child: const Icon(Icons.arrow_back_rounded, size: 20, color: AppTheme.ink),
                     ),
-                    decoration: InputDecoration(
-                      hintText: '••••',
-                      hintStyle: TextStyle(
-                        color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.6),
-                        letterSpacing: 16,
-                        fontSize: 24,
-                      ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: true,
-                      fillColor: Colors.transparent,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 18),
-                    ),
-                    onChanged: (val) {
-                      if (val.length == 4 || val.length == 6) {
-                        _verify();
-                      }
-                    },
                   ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // Resend code countdown
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Didn\'t receive code?',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    TextButton(
-                      onPressed: _resendCode,
-                      child: Text(
-                        'Resend SMS',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                          color: isDark ? AppTheme.accentGold : AppTheme.forestGreen,
-                        ),
+                  const Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: 44),
+                        child: ParkSyncWordmark(fontSize: 26),
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 44),
+              Container(
+                width: 68,
+                height: 68,
+                decoration: const BoxDecoration(
+                  color: AppTheme.yellowSoft,
+                  shape: BoxShape.circle,
                 ),
-
-                const Spacer(),
-
-                // Submit Button
-                NeumorphicButton(
-                  height: 52,
+                child: const Icon(Icons.sms_outlined, color: AppTheme.yellow, size: 32),
+              ),
+              const SizedBox(height: 22),
+              Text(
+                'Verify OTP',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Enter the 4-digit code sent to\n${widget.phoneNumber}',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14.5,
+                  color: AppTheme.textSecondary,
+                  height: 1.45,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 30),
+              TextField(
+                controller: _otpCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 12,
+                  color: AppTheme.ink,
+                ),
+                decoration: InputDecoration(
+                  hintText: '••••',
+                  hintStyle: GoogleFonts.plusJakartaSans(
+                    fontSize: 26,
+                    letterSpacing: 12,
+                    color: AppTheme.textMuted,
+                  ),
+                  errorText: _errorText,
+                ),
+                onSubmitted: (_) => _verify(),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: ElevatedButton(
                   onPressed: _isLoading ? null : _verify,
                   child: _isLoading
-                      ? const CarLoadingIndicator(size: 28)
-                      : Text(
-                          isEn ? l.verifyAndContinue : 'Verify & Continue',
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.4, color: AppTheme.ink),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Verify & Continue',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.ink,
+                              ),
+                            ),
+                            const Icon(Icons.arrow_forward_rounded, size: 20, color: AppTheme.ink),
+                          ],
                         ),
                 ),
-                const SizedBox(height: 24),
-              ],
-            ),
+              ),
+              const SizedBox(height: 20),
+              TextButton(
+                onPressed: _resendOtp,
+                child: Text(
+                  _resent ? 'Code Resent — Tap to Resend Again' : "Didn't receive code? Resend OTP",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.yellow,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

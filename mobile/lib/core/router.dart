@@ -1,28 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/home/presentation/guest_home_screen.dart';
-import '../features/home/presentation/home_screen.dart';
-import '../features/onboarding/presentation/splash_screen.dart';
-import '../features/onboarding/presentation/role_selection_screen.dart';
-import '../features/onboarding/presentation/seeker_profile_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/verify_otp_screen.dart';
-import '../features/vehicles/presentation/add_vehicle_screen.dart';
-import '../features/provider/presentation/provider_onboarding_screen.dart';
-import '../features/parking/presentation/add_parking_screen.dart';
-import '../features/provider/presentation/provider_home_screen.dart';
-import '../features/search/presentation/search_screen.dart';
-import '../features/parking/presentation/parking_detail_screen.dart';
 import '../features/bookings/presentation/booking_checkout_screen.dart';
 import '../features/bookings/presentation/booking_confirmation_screen.dart';
 import '../features/bookings/presentation/capture_evidence_screen.dart';
-import '../features/reviews/presentation/add_review_screen.dart';
 import '../features/guide/presentation/user_guide_screen.dart';
+import '../features/home/presentation/home_screen.dart';
 import '../features/legal/presentation/privacy_policy_screen.dart';
-import '../features/admin/presentation/super_admin_screen.dart';
+import '../features/notifications/presentation/notifications_screen.dart';
+import '../features/onboarding/presentation/role_selection_screen.dart';
+import '../features/onboarding/presentation/seeker_profile_screen.dart';
+import '../features/onboarding/presentation/splash_screen.dart';
+import '../features/parking/presentation/add_parking_screen.dart';
+import '../features/parking/presentation/parking_detail_screen.dart';
+import '../features/profile/presentation/edit_profile_screen.dart';
+import '../features/provider/presentation/provider_home_screen.dart';
+import '../features/provider/presentation/provider_onboarding_screen.dart';
+import '../features/reviews/presentation/add_review_screen.dart';
+import '../features/search/presentation/search_screen.dart';
+import '../features/vehicles/presentation/add_vehicle_screen.dart';
+import '../features/vehicles/presentation/vehicle_sharing_screen.dart';
 
-/// Smooth fade and slide page transition for a premium application feel.
 CustomTransitionPage<T> _buildPage<T>({
   required GoRouterState state,
   required Widget child,
@@ -30,8 +30,8 @@ CustomTransitionPage<T> _buildPage<T>({
   return CustomTransitionPage<T>(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 260),
-    reverseTransitionDuration: const Duration(milliseconds: 220),
+    transitionDuration: const Duration(milliseconds: 220),
+    reverseTransitionDuration: const Duration(milliseconds: 180),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -42,7 +42,7 @@ CustomTransitionPage<T> _buildPage<T>({
         opacity: curved,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0.03, 0.0),
+            begin: const Offset(0.025, 0.0),
             end: Offset.zero,
           ).animate(curved),
           child: child,
@@ -62,21 +62,22 @@ final appRouter = GoRouter(
         child: const SplashScreen(),
       ),
     ),
-    // ── Guest entry point (no auth required) ──────────────────────────
     GoRoute(
-      path: '/guest-home',
+      path: '/role-selection',
       pageBuilder: (context, state) => _buildPage(
         state: state,
-        child: const GuestHomeScreen(),
+        child: const RoleSelectionScreen(),
       ),
     ),
-    // ── Auth flow ─────────────────────────────────────────────────────
     GoRoute(
       path: '/login',
-      pageBuilder: (context, state) => _buildPage(
-        state: state,
-        child: const LoginScreen(),
-      ),
+      pageBuilder: (context, state) {
+        final role = state.extra is String ? state.extra as String : 'seeker';
+        return _buildPage(
+          state: state,
+          child: LoginScreen(initialRole: role),
+        );
+      },
     ),
     GoRoute(
       path: '/verify-otp',
@@ -84,11 +85,19 @@ final appRouter = GoRouter(
         String phone = '';
         String role = 'seeker';
         String? verificationId;
+        bool isSignUp = false;
+        String? pendingName;
+        String? pendingEmergencyName;
+        String? pendingEmergencyPhone;
         if (state.extra is Map<String, dynamic>) {
           final m = state.extra as Map<String, dynamic>;
           phone = m['phone']?.toString() ?? '';
           role = m['role']?.toString() ?? 'seeker';
           verificationId = m['verificationId']?.toString();
+          isSignUp = m['isSignUp'] == true;
+          pendingName = m['name']?.toString();
+          pendingEmergencyName = m['emergencyName']?.toString();
+          pendingEmergencyPhone = m['emergencyPhone']?.toString();
         } else if (state.extra is String) {
           phone = state.extra as String;
         }
@@ -98,17 +107,33 @@ final appRouter = GoRouter(
             phoneNumber: phone,
             role: role,
             verificationId: verificationId,
+            isSignUp: isSignUp,
+            pendingName: pendingName,
+            pendingEmergencyName: pendingEmergencyName,
+            pendingEmergencyPhone: pendingEmergencyPhone,
           ),
         );
       },
     ),
-    // ── Seeker Onboarding Flow ───────────────────────────────────────
     GoRoute(
-      path: '/seeker-profile-setup',
+      path: '/edit-profile',
       pageBuilder: (context, state) => _buildPage(
         state: state,
-        child: const SeekerProfileScreen(),
+        child: const EditProfileScreen(),
       ),
+    ),
+    GoRoute(
+      path: '/seeker-profile-setup',
+      pageBuilder: (context, state) {
+        final extra = state.extra as Map<String, dynamic>?;
+        return _buildPage(
+          state: state,
+          child: SeekerProfileScreen(
+            initialPhone: extra?['phone']?.toString(),
+            role: extra?['role']?.toString() ?? 'seeker',
+          ),
+        );
+      },
     ),
     GoRoute(
       path: '/seeker-vehicle-setup',
@@ -117,11 +142,34 @@ final appRouter = GoRouter(
         child: const AddVehicleScreen(isFromOnboarding: true),
       ),
     ),
-    // ── Knowledge & Legal Pages ──────────────────────────────────────
+    GoRoute(
+      path: '/home',
+      pageBuilder: (context, state) {
+        final initialTab = state.extra is int ? state.extra as int : 0;
+        return _buildPage(
+          state: state,
+          child: HomeScreen(initialTab: initialTab),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/guest-home',
+      pageBuilder: (context, state) => _buildPage(
+        state: state,
+        child: const HomeScreen(initialTab: 0),
+      ),
+    ),
+    GoRoute(
+      path: '/notifications',
+      pageBuilder: (context, state) => _buildPage(
+        state: state,
+        child: const NotificationsScreen(),
+      ),
+    ),
     GoRoute(
       path: '/user-guide',
       pageBuilder: (context, state) {
-        final tab = state.extra is int ? (state.extra as int) : 0;
+        final tab = state.extra is int ? state.extra as int : 0;
         return _buildPage(
           state: state,
           child: UserGuideScreen(initialTab: tab),
@@ -129,32 +177,22 @@ final appRouter = GoRouter(
       },
     ),
     GoRoute(
+      path: '/faqs',
+      pageBuilder: (context, state) => _buildPage(
+        state: state,
+        child: const UserGuideScreen(initialTab: 0),
+      ),
+    ),
+    GoRoute(
       path: '/privacy-policy',
       pageBuilder: (context, state) {
-        final tab = state.extra is int ? (state.extra as int) : 0;
+        final tab = state.extra is int ? state.extra as int : 0;
         return _buildPage(
           state: state,
           child: PrivacyPolicyScreen(initialTab: tab),
         );
       },
     ),
-    // ── Logged-in home ────────────────────────────────────────────────
-    GoRoute(
-      path: '/home',
-      pageBuilder: (context, state) => _buildPage(
-        state: state,
-        child: const HomeScreen(),
-      ),
-    ),
-    // ── Onboarding / role info (informational only) ───────────────────
-    GoRoute(
-      path: '/role-selection',
-      pageBuilder: (context, state) => _buildPage(
-        state: state,
-        child: const RoleSelectionScreen(),
-      ),
-    ),
-    // ── Provider flow ─────────────────────────────────────────────────
     GoRoute(
       path: '/provider-onboarding',
       pageBuilder: (context, state) => _buildPage(
@@ -176,12 +214,18 @@ final appRouter = GoRouter(
         child: const ProviderHomeScreen(),
       ),
     ),
-    // ── Core driver flow ──────────────────────────────────────────────
     GoRoute(
       path: '/add-vehicle',
       pageBuilder: (context, state) => _buildPage(
         state: state,
-        child: const AddVehicleScreen(),
+        child: const AddVehicleScreen(isFromOnboarding: false),
+      ),
+    ),
+    GoRoute(
+      path: '/vehicle-sharing',
+      pageBuilder: (context, state) => _buildPage(
+        state: state,
+        child: const VehicleSharingScreen(),
       ),
     ),
     GoRoute(
@@ -230,13 +274,6 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) => _buildPage(
         state: state,
         child: AddReviewScreen(bookingId: state.extra as String? ?? ''),
-      ),
-    ),
-    GoRoute(
-      path: '/super-admin',
-      pageBuilder: (context, state) => _buildPage(
-        state: state,
-        child: const SuperAdminScreen(),
       ),
     ),
   ],

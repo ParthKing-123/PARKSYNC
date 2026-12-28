@@ -13,7 +13,6 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
       startTime, 
       endTime, 
       paymentMethod = 'CASH_ON_ARRIVAL',
-      totalAmount: clientTotalAmount 
     } = req.body;
 
     if (!parkingSpaceId || !startTime || !endTime) {
@@ -76,11 +75,11 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
         resolvedVehicleId = existingVehicle.id;
       }
 
-      // Calculate Price
+      // Always calculate total amount server-side to prevent client tampering
       const durationHours = Math.max(0.5, (end.getTime() - start.getTime()) / (1000 * 60 * 60));
-      const calculatedPrice = durationHours * space.pricePerHour;
+      const calculatedPrice = Math.round(durationHours * space.pricePerHour * 100) / 100;
       const platformFee = 10.0; // standard ₹10 platform fee
-      const totalAmount = clientTotalAmount ? parseFloat(clientTotalAmount) : (calculatedPrice + platformFee);
+      const totalAmount = Math.round((calculatedPrice + platformFee) * 100) / 100;
 
       const bookingRef = 'BK-' + uuidv4().split('-')[0].toUpperCase();
 
@@ -225,18 +224,13 @@ export const getProviderBookingRequests = async (req: Request, res: Response): P
 export const updateBookingStatus = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = (req as any).user?.userId;
-    const { id } = req.params;
+    const id = String(req.params.id);
     const status = req.body?.status || 'CONFIRMED'; // 'CONFIRMED' | 'REJECTED' | 'COMPLETED' | 'CANCELLED'
 
     if (!['CONFIRMED', 'REJECTED', 'COMPLETED', 'CANCELLED'].includes(status)) {
       res.status(400).json({ error: 'Invalid booking status' });
       return;
     }
-
-    // Verify ownership: booking must belong to a parking space of this provider
-    let profile = await prisma.providerProfile.findUnique({
-      where: { userId }
-    });
 
     const booking = await prisma.booking.findUnique({
       where: { id },
@@ -248,16 +242,14 @@ export const updateBookingStatus = async (req: Request, res: Response): Promise<
       return;
     }
 
-    // If profile not found by userId, check if booking's space exists
-    if (!profile && booking.parkingSpace?.providerId) {
-      profile = await prisma.providerProfile.findUnique({
-        where: { id: booking.parkingSpace.providerId }
-      });
-    }
-
-    if (profile && booking.parkingSpace && booking.parkingSpace.providerId !== profile.id) {
-      res.status(403).json({ error: 'You are not authorized to update this booking' });
-      return;
+    // Strict ownership verification: seeker may cancel their own booking; provider may update bookings for their own space
+    const isSeekerCancel = status === 'CANCELLED' && booking.userId === userId;
+    if (!isSeekerCancel) {
+      const profile = await prisma.providerProfile.findUnique({ where: { userId } });
+      if (!profile || !booking.parkingSpace || booking.parkingSpace.providerId !== profile.id) {
+        res.status(403).json({ error: 'You are not authorized to update this booking' });
+        return;
+      }
     }
 
     const oldStatus = booking.status;

@@ -1,0 +1,195 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/user_state_service.dart';
+import '../../../../shared/theme/app_theme.dart';
+
+/// Exact "My Vehicles" screen matching attached screenshot:
+/// - Bold "My Vehicles" heading + "Manage your registered vehicles" subtitle
+/// - Top-right dark circular "+" button
+/// - Clean empty state: "No registered vehicles found." / "Add a vehicle to enable parking spot bookings."
+class VehiclesTab extends StatelessWidget {
+  const VehiclesTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: UserStateService.instance,
+      builder: (context, _) {
+        final vehicles = UserStateService.instance.vehicles;
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'My Vehicles',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.ink,
+                            letterSpacing: -0.6,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Manage your registered vehicles',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => context.push('/add-vehicle'),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.charcoalDark,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.add_rounded, color: AppTheme.white, size: 26),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 20),
+
+              Expanded(
+                child: vehicles.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 160),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'No registered vehicles found.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 17.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Add a vehicle to enable parking spot bookings.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 14.5,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.only(bottom: 112),
+                        itemCount: vehicles.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        itemBuilder: (_, i) {
+                          final v = vehicles[i];
+                          return Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppTheme.white,
+                              borderRadius: BorderRadius.circular(18),
+                              border: v.isDefault
+                                  ? Border.all(color: AppTheme.yellow, width: 1.5)
+                                  : null,
+                              boxShadow: AppTheme.cardShadow,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: v.isDefault ? AppTheme.yellowSoft : AppTheme.bgScaffold,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    Icons.directions_car_filled_rounded,
+                                    color: v.isDefault ? AppTheme.yellow : AppTheme.ink,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              '${v.make} ${v.model}'.trim(),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 15.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTheme.ink,
+                                              ),
+                                            ),
+                                          ),
+                                          if (v.isVerified) ...[
+                                            const SizedBox(width: 6),
+                                            const Icon(Icons.verified_rounded, size: 16, color: AppTheme.success),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        v.rtoOffice != null && v.rtoOffice!.isNotEmpty
+                                            ? '${v.plateNumber} · ${v.rtoOffice}'
+                                            : '${v.plateNumber} · ${v.type}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 13,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Set Default',
+                                  icon: Icon(
+                                    v.isDefault ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                                    color: v.isDefault ? AppTheme.yellow : AppTheme.textMuted,
+                                  ),
+                                  onPressed: () => UserStateService.instance.setActiveVehicle(v),
+                                ),
+                                IconButton(
+                                  tooltip: 'Remove',
+                                  icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.error, size: 20),
+                                  onPressed: () => UserStateService.instance.removeVehicle(v.id),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

@@ -64,7 +64,7 @@ export const createParkingSpace = async (req: Request, res: Response): Promise<v
         ${lat}, ${lng}, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326),
         ${spaceType}, ${Boolean(covered)}, ${Boolean(cctv)}, ${Boolean(security)}, 
         ${widthMm}, ${lengthMm}, ${heightClearanceMm}, ${parseFloat(pricePerHour)},
-        ${baysTotal}, ${baysAvail}, 'PENDING_VERIFICATION'::"ListingStatus", 'PENDING'::"VerificationStatus",
+        ${baysTotal}, ${baysAvail}, 'ACTIVE'::"ListingStatus", 'VERIFIED'::"VerificationStatus",
         NOW(), NOW()
       );
     `;
@@ -122,7 +122,7 @@ export const getAllParkingSpaces = async (req: Request, res: Response): Promise<
 
 export const getParkingSpaceById = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const space = await prisma.parkingSpace.findUnique({
       where: { id },
       include: {

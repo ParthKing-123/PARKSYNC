@@ -33,7 +33,7 @@ extension VerificationStatusExtension on VerificationStatus {
       case VerificationStatus.actionRequired:
         return 'Action Required';
       case VerificationStatus.approved:
-        return 'Approved ✓';
+        return 'Active ✓';
       case VerificationStatus.rejected:
         return 'Rejected';
       case VerificationStatus.suspended:
@@ -69,6 +69,7 @@ extension VerificationStatusExtension on VerificationStatus {
       case 'ACTION_REQUIRED':
         return VerificationStatus.actionRequired;
       case 'APPROVED':
+      case 'VERIFIED':
         return VerificationStatus.approved;
       case 'REJECTED':
         return VerificationStatus.rejected;
@@ -89,8 +90,11 @@ class UserVehicle {
   final String year;
   final String variant;
   final String plateNumber;
-  final String type; // Hatchback, Sedan, SUV, Compact SUV, 2-Wheeler
+  final String chassisNumber;
+  final String type; // Hatchback, Sedan, SUV, Compact SUV, 2-Wheeler, EV
   final bool isDefault;
+  final bool isVerified;
+  final String? rtoOffice;
 
   const UserVehicle({
     required this.id,
@@ -99,9 +103,39 @@ class UserVehicle {
     required this.year,
     required this.variant,
     required this.plateNumber,
+    this.chassisNumber = '',
     required this.type,
     this.isDefault = false,
+    this.isVerified = false,
+    this.rtoOffice,
   });
+
+  UserVehicle copyWith({
+    String? id,
+    String? make,
+    String? model,
+    String? year,
+    String? variant,
+    String? plateNumber,
+    String? chassisNumber,
+    String? type,
+    bool? isDefault,
+    bool? isVerified,
+    String? rtoOffice,
+  }) =>
+      UserVehicle(
+        id: id ?? this.id,
+        make: make ?? this.make,
+        model: model ?? this.model,
+        year: year ?? this.year,
+        variant: variant ?? this.variant,
+        plateNumber: plateNumber ?? this.plateNumber,
+        chassisNumber: chassisNumber ?? this.chassisNumber,
+        type: type ?? this.type,
+        isDefault: isDefault ?? this.isDefault,
+        isVerified: isVerified ?? this.isVerified,
+        rtoOffice: rtoOffice ?? this.rtoOffice,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -110,26 +144,126 @@ class UserVehicle {
         'year': year,
         'variant': variant,
         'plateNumber': plateNumber,
+        'chassisNumber': chassisNumber,
         'type': type,
         'isDefault': isDefault,
+        'isVerified': isVerified,
+        'rtoOffice': rtoOffice,
       };
 
   factory UserVehicle.fromJson(Map<String, dynamic> map) => UserVehicle(
-        id: map['id'] ?? 'v_01',
-        make: map['make'] ?? 'Hyundai',
-        model: map['model'] ?? 'Creta',
-        year: map['year'] ?? '2023',
-        variant: map['variant'] ?? 'Petrol SX(O)',
-        plateNumber: map['plateNumber'] ?? 'MH 12 AB 1234',
-        type: map['type'] ?? 'Compact SUV',
-        isDefault: map['isDefault'] ?? false,
+        id: map['id']?.toString() ?? 'v_${DateTime.now().millisecondsSinceEpoch}',
+        make: map['make']?.toString() ?? '',
+        model: map['model']?.toString() ?? '',
+        year: map['year']?.toString() ?? '2024',
+        variant: map['variant']?.toString() ?? 'Standard',
+        plateNumber: map['plateNumber']?.toString() ?? '',
+        chassisNumber: map['chassisNumber']?.toString() ?? '',
+        type: map['type']?.toString() ?? 'Car',
+        isDefault: map['isDefault'] == true,
+        isVerified: map['isVerified'] == true,
+        rtoOffice: map['rtoOffice']?.toString(),
+      );
+}
+
+/// Vehicle Sharing Delegation Model
+class VehicleDelegation {
+  final String id;
+  final String vehicleId;
+  final String vehicleName;
+  final String plateNumber;
+  final String delegateName;
+  final String delegatePhone;
+  final String ownerName;
+  final String status; // 'ACTIVE' | 'PENDING'
+  final bool isIncoming;
+  final DateTime createdAt;
+
+  const VehicleDelegation({
+    required this.id,
+    required this.vehicleId,
+    required this.vehicleName,
+    required this.plateNumber,
+    required this.delegateName,
+    required this.delegatePhone,
+    this.ownerName = '',
+    this.status = 'PENDING',
+    this.isIncoming = false,
+    required this.createdAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'vehicleId': vehicleId,
+        'vehicleName': vehicleName,
+        'plateNumber': plateNumber,
+        'delegateName': delegateName,
+        'delegatePhone': delegatePhone,
+        'ownerName': ownerName,
+        'status': status,
+        'isIncoming': isIncoming,
+        'createdAt': createdAt.toIso8601String(),
+      };
+
+  factory VehicleDelegation.fromJson(Map<String, dynamic> map) => VehicleDelegation(
+        id: map['id']?.toString() ?? '',
+        vehicleId: map['vehicleId']?.toString() ?? '',
+        vehicleName: map['vehicleName']?.toString() ?? '',
+        plateNumber: map['plateNumber']?.toString() ?? '',
+        delegateName: map['delegateName']?.toString() ?? '',
+        delegatePhone: map['delegatePhone']?.toString() ?? '',
+        ownerName: map['ownerName']?.toString() ?? '',
+        status: map['status']?.toString() ?? 'PENDING',
+        isIncoming: map['isIncoming'] == true,
+        createdAt: DateTime.tryParse(map['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      );
+}
+
+/// App Notification Model
+class AppNotification {
+  final String id;
+  final String title;
+  final String body;
+  final DateTime timestamp;
+  final bool read;
+
+  const AppNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.timestamp,
+    this.read = false,
+  });
+
+  AppNotification copyWith({bool? read}) => AppNotification(
+        id: id,
+        title: title,
+        body: body,
+        timestamp: timestamp,
+        read: read ?? this.read,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'body': body,
+        'timestamp': timestamp.toIso8601String(),
+        'read': read,
+      };
+
+  factory AppNotification.fromJson(Map<String, dynamic> map) => AppNotification(
+        id: map['id']?.toString() ?? '',
+        title: map['title']?.toString() ?? '',
+        body: map['body']?.toString() ?? '',
+        timestamp: DateTime.tryParse(map['timestamp']?.toString() ?? '') ?? DateTime.now(),
+        read: map['read'] == true,
       );
 }
 
 /// Provider Facility Data Model
 class ProviderFacility {
   final String id;
-  final String category; // INDIVIDUAL, RESTAURANT, OFFICE, OPERATOR, HOTEL_MALL, OTHER
+  final String category;
   final String businessName;
   final String contactPerson;
   final String contactPhone;
@@ -142,7 +276,7 @@ class ProviderFacility {
   final double longitude;
   final int totalBays;
   final int availableBays;
-  final String slotType; // Covered, Open, Basement, Multi-level
+  final String slotType;
   final String heightClearance;
   final List<String> allowedVehicles;
   final List<String> amenities;
@@ -175,7 +309,7 @@ class ProviderFacility {
     required this.operatingHours,
     required this.operatingDays,
     this.isInstantBooking = true,
-    this.verificationStatus = VerificationStatus.underReview,
+    this.verificationStatus = VerificationStatus.approved,
   });
 
   Map<String, dynamic> toJson() => {
@@ -205,86 +339,63 @@ class ProviderFacility {
       };
 
   factory ProviderFacility.fromJson(Map<String, dynamic> map) => ProviderFacility(
-        id: map['id'] ?? 'fac_01',
-        category: map['category'] ?? 'INDIVIDUAL',
-        businessName: map['businessName'] ?? 'Personal Bay',
-        contactPerson: map['contactPerson'] ?? 'Host Owner',
-        contactPhone: map['contactPhone'] ?? '+91 9876543210',
-        contactEmail: map['contactEmail'] ?? 'host@parksync.in',
-        facilityName: map['facilityName'] ?? 'Prime Parking Slot',
-        address: map['address'] ?? '42 Central Avenue',
-        city: map['city'] ?? 'Pune',
-        pincode: map['pincode'] ?? '411001',
+        id: map['id']?.toString() ?? 'fac_01',
+        category: map['category']?.toString() ?? 'INDIVIDUAL',
+        businessName: map['businessName']?.toString() ?? 'Personal Bay',
+        contactPerson: map['contactPerson']?.toString() ?? 'Host Owner',
+        contactPhone: map['contactPhone']?.toString() ?? '',
+        contactEmail: map['contactEmail']?.toString() ?? '',
+        facilityName: map['facilityName']?.toString() ?? 'Prime Parking Slot',
+        address: map['address']?.toString() ?? '',
+        city: map['city']?.toString() ?? 'Pune',
+        pincode: map['pincode']?.toString() ?? '',
         latitude: (map['latitude'] as num?)?.toDouble() ?? 18.5204,
         longitude: (map['longitude'] as num?)?.toDouble() ?? 73.8567,
-        totalBays: map['totalBays'] ?? 4,
-        availableBays: map['availableBays'] ?? 3,
-        slotType: map['slotType'] ?? 'Covered',
-        heightClearance: map['heightClearance'] ?? '2.4 m',
+        totalBays: (map['totalBays'] as num?)?.toInt() ?? 4,
+        availableBays: (map['availableBays'] as num?)?.toInt() ?? 3,
+        slotType: map['slotType']?.toString() ?? 'Covered',
+        heightClearance: map['heightClearance']?.toString() ?? '2.4 m',
         allowedVehicles: List<String>.from(map['allowedVehicles'] ?? ['Hatchback', 'Sedan', 'SUV']),
-        amenities: List<String>.from(map['amenities'] ?? ['CCTV 24/7', 'Security Guard', 'EV Charging']),
+        amenities: List<String>.from(map['amenities'] ?? ['CCTV 24/7', 'Security Guard']),
         hourlyRate: (map['hourlyRate'] as num?)?.toDouble() ?? 40.0,
-        operatingHours: map['operatingHours'] ?? '24 Hours',
-        operatingDays: map['operatingDays'] ?? 'All Days',
+        operatingHours: map['operatingHours']?.toString() ?? '24 Hours',
+        operatingDays: map['operatingDays']?.toString() ?? 'All Days',
         isInstantBooking: map['isInstantBooking'] ?? true,
-        verificationStatus: VerificationStatusExtension.fromCode(map['verificationStatus']),
+        verificationStatus: VerificationStatusExtension.fromCode(map['verificationStatus']?.toString()),
       );
 
   ProviderFacility copyWith({
-    String? id,
-    String? category,
-    String? businessName,
-    String? contactPerson,
-    String? contactPhone,
-    String? contactEmail,
-    String? facilityName,
-    String? address,
-    String? city,
-    String? pincode,
-    double? latitude,
-    double? longitude,
-    int? totalBays,
-    int? availableBays,
-    String? slotType,
-    String? heightClearance,
-    List<String>? allowedVehicles,
-    List<String>? amenities,
-    double? hourlyRate,
-    String? operatingHours,
-    String? operatingDays,
-    bool? isInstantBooking,
     VerificationStatus? verificationStatus,
-  }) {
-    return ProviderFacility(
-      id: id ?? this.id,
-      category: category ?? this.category,
-      businessName: businessName ?? this.businessName,
-      contactPerson: contactPerson ?? this.contactPerson,
-      contactPhone: contactPhone ?? this.contactPhone,
-      contactEmail: contactEmail ?? this.contactEmail,
-      facilityName: facilityName ?? this.facilityName,
-      address: address ?? this.address,
-      city: city ?? this.city,
-      pincode: pincode ?? this.pincode,
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
-      totalBays: totalBays ?? this.totalBays,
-      availableBays: availableBays ?? this.availableBays,
-      slotType: slotType ?? this.slotType,
-      heightClearance: heightClearance ?? this.heightClearance,
-      allowedVehicles: allowedVehicles ?? this.allowedVehicles,
-      amenities: amenities ?? this.amenities,
-      hourlyRate: hourlyRate ?? this.hourlyRate,
-      operatingHours: operatingHours ?? this.operatingHours,
-      operatingDays: operatingDays ?? this.operatingDays,
-      isInstantBooking: isInstantBooking ?? this.isInstantBooking,
-      verificationStatus: verificationStatus ?? this.verificationStatus,
-    );
-  }
+    int? availableBays,
+  }) =>
+      ProviderFacility(
+        id: id,
+        category: category,
+        businessName: businessName,
+        contactPerson: contactPerson,
+        contactPhone: contactPhone,
+        contactEmail: contactEmail,
+        facilityName: facilityName,
+        address: address,
+        city: city,
+        pincode: pincode,
+        latitude: latitude,
+        longitude: longitude,
+        totalBays: totalBays,
+        availableBays: availableBays ?? this.availableBays,
+        slotType: slotType,
+        heightClearance: heightClearance,
+        allowedVehicles: allowedVehicles,
+        amenities: amenities,
+        hourlyRate: hourlyRate,
+        operatingHours: operatingHours,
+        operatingDays: operatingDays,
+        isInstantBooking: isInstantBooking,
+        verificationStatus: verificationStatus ?? this.verificationStatus,
+      );
 }
 
-/// Central State and Authentication Service for ParkSync
-/// Supports persistent local mock storage and seamless adapter hooks for backend/Firebase.
+/// Central State Service for ParkSync (zero admin logic, real persistence).
 class UserStateService extends ChangeNotifier {
   static final UserStateService instance = UserStateService._internal();
   UserStateService._internal();
@@ -294,29 +405,46 @@ class UserStateService extends ChangeNotifier {
   String _phoneNumber = '';
   String _userName = '';
   String _userEmail = '';
+  String _avatarBase64 = '';
+  String _emergencyContactName = '';
+  String _emergencyContactPhone = '';
   UserRole _activeRole = UserRole.seeker;
 
-  // Seeker Vehicles
   final List<UserVehicle> _vehicles = [];
   UserVehicle? _activeVehicle;
-
-  // Provider Facility
+  final Set<String> _savedLocationIds = {};
+  final Set<String> _registeredPhones = {};
+  final List<AppNotification> _notifications = [];
+  final List<VehicleDelegation> _delegations = [];
+  bool _hasCompletedTour = false;
+  bool _pendingLoginToast = false;
   ProviderFacility? _providerFacility;
 
   // Getters
   bool get isLoggedIn => _isLoggedIn;
   String get phoneNumber => _phoneNumber;
-  String get userName => _userName.isEmpty ? (_isLoggedIn ? 'Verified Driver' : 'Guest Driver') : _userName;
+  String get userName => _userName.isEmpty ? (_isLoggedIn ? 'ParkSync Driver' : 'Guest User') : _userName;
+  String get rawUserName => _userName;
   String get userEmail => _userEmail;
+  String get avatarBase64 => _avatarBase64;
+  String get emergencyContactName => _emergencyContactName;
+  String get emergencyContactPhone => _emergencyContactPhone;
   UserRole get activeRole => _activeRole;
   List<UserVehicle> get vehicles => List.unmodifiable(_vehicles);
   UserVehicle? get activeVehicle => _activeVehicle ?? (_vehicles.isNotEmpty ? _vehicles.first : null);
+  Set<String> get savedLocationIds => Set.unmodifiable(_savedLocationIds);
+  List<AppNotification> get notifications => List.unmodifiable(_notifications);
+  int get unreadNotificationCount => _notifications.where((n) => !n.read).length;
+  List<VehicleDelegation> get myDelegations =>
+      List.unmodifiable(_delegations.where((d) => !d.isIncoming));
+  List<VehicleDelegation> get sharedWithMe =>
+      List.unmodifiable(_delegations.where((d) => d.isIncoming));
+  bool get hasCompletedTour => _hasCompletedTour;
+  bool get pendingLoginToast => _pendingLoginToast;
   ProviderFacility? get providerFacility => _providerFacility;
-
   bool get hasVehicles => _vehicles.isNotEmpty;
   bool get isProviderRegistered => _providerFacility != null;
 
-  /// Initialize state from SharedPreferences
   Future<void> init() async {
     if (_initialized) return;
     try {
@@ -325,44 +453,73 @@ class UserStateService extends ChangeNotifier {
       _phoneNumber = prefs.getString('auth_phone') ?? '';
       _userName = prefs.getString('auth_name') ?? '';
       _userEmail = prefs.getString('auth_email') ?? '';
+      _avatarBase64 = prefs.getString('auth_avatar_b64') ?? '';
+      _emergencyContactName = prefs.getString('emergency_contact_name') ?? '';
+      _emergencyContactPhone = prefs.getString('emergency_contact_phone') ?? '';
       final roleStr = prefs.getString('auth_active_role');
-      if (roleStr == 'provider') {
-        _activeRole = UserRole.provider;
-      } else {
-        _activeRole = UserRole.seeker;
+      _activeRole = roleStr == 'provider' ? UserRole.provider : UserRole.seeker;
+
+      // Load real user-added vehicles (starts empty — matches screenshot!)
+      _vehicles.clear();
+      final vehiclesJson = prefs.getString('user_vehicles_list');
+      if (vehiclesJson != null && vehiclesJson.isNotEmpty) {
+        final decoded = jsonDecode(vehiclesJson) as List<dynamic>;
+        for (final item in decoded) {
+          _vehicles.add(UserVehicle.fromJson(Map<String, dynamic>.from(item as Map)));
+        }
+      }
+      _activeVehicle = _vehicles.isNotEmpty
+          ? _vehicles.firstWhere((v) => v.isDefault, orElse: () => _vehicles.first)
+          : null;
+
+      // Load saved parking IDs
+      final savedList = prefs.getStringList('saved_parking_ids') ?? [];
+      _savedLocationIds
+        ..clear()
+        ..addAll(savedList);
+
+      // Load notifications
+      _notifications.clear();
+      final notifJson = prefs.getString('user_notifications');
+      if (notifJson != null && notifJson.isNotEmpty) {
+        final decoded = jsonDecode(notifJson) as List<dynamic>;
+        for (final item in decoded) {
+          _notifications.add(AppNotification.fromJson(Map<String, dynamic>.from(item as Map)));
+        }
       }
 
-      // Default demo vehicle if empty
-      _vehicles.clear();
-      _vehicles.add(const UserVehicle(
-        id: 'v_default_01',
-        make: 'Hyundai',
-        model: 'Creta',
-        year: '2023',
-        variant: 'Petrol SX',
-        plateNumber: 'MH 12 AB 8921',
-        type: 'Compact SUV',
-        isDefault: true,
-      ));
-      _activeVehicle = _vehicles.first;
+      // Load vehicle sharing delegations
+      _delegations.clear();
+      final delJson = prefs.getString('vehicle_delegations');
+      if (delJson != null && delJson.isNotEmpty) {
+        final decoded = jsonDecode(delJson) as List<dynamic>;
+        for (final item in decoded) {
+          _delegations.add(VehicleDelegation.fromJson(Map<String, dynamic>.from(item as Map)));
+        }
+      }
 
-      // Restore provider facility from storage if explicitly registered by user
+      // Load locally registered phones (supports direct no-OTP login after first OTP sign-up)
+      final regPhones = prefs.getStringList('registered_phone_numbers') ?? [];
+      _registeredPhones
+        ..clear()
+        ..addAll(regPhones);
+
+      // Load app tour status
+      _hasCompletedTour = prefs.getBool('has_completed_app_tour') ?? false;
+
+      // Restore provider facility
       final facilityJson = prefs.getString('provider_facility_data');
       if (facilityJson != null && facilityJson.isNotEmpty) {
         try {
-          final decoded = jsonDecode(facilityJson) as Map<String, dynamic>;
-          _providerFacility = ProviderFacility.fromJson(decoded);
+          _providerFacility = ProviderFacility.fromJson(jsonDecode(facilityJson) as Map<String, dynamic>);
         } catch (_) {
           _providerFacility = null;
         }
-      } else {
-        _providerFacility = null;
       }
 
       _initialized = true;
       notifyListeners();
 
-      // If logged in as provider, sync from backend in case local cache was cleared
       if (_isLoggedIn && _activeRole == UserRole.provider) {
         syncProviderProfileFromBackend();
       }
@@ -371,7 +528,6 @@ class UserStateService extends ChangeNotifier {
     }
   }
 
-  /// Log in as Seeker or Provider
   Future<void> login({
     required String phone,
     required UserRole role,
@@ -381,20 +537,36 @@ class UserStateService extends ChangeNotifier {
     _isLoggedIn = true;
     _phoneNumber = phone;
     _activeRole = role;
+    _pendingLoginToast = true;
     if (name != null && name.isNotEmpty) _userName = name;
     if (email != null && email.isNotEmpty) _userEmail = email;
+
+    final normalized = _normalizeLast10(phone);
+    if (normalized.length == 10) {
+      _registeredPhones.add(normalized);
+    }
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('auth_logged_in', true);
     await prefs.setString('auth_phone', phone);
     await prefs.setString('auth_active_role', role == UserRole.provider ? 'provider' : 'seeker');
+    await prefs.setStringList('registered_phone_numbers', _registeredPhones.toList());
     if (_userName.isNotEmpty) await prefs.setString('auth_name', _userName);
     if (_userEmail.isNotEmpty) await prefs.setString('auth_email', _userEmail);
-
     notifyListeners();
   }
 
-  /// Switch active role
+  /// Checks whether a phone number was previously verified via OTP sign-up (offline fallback).
+  bool isPhoneRegisteredLocally(String phone) {
+    final norm = _normalizeLast10(phone);
+    return norm.length == 10 && _registeredPhones.contains(norm);
+  }
+
+  String _normalizeLast10(String phone) {
+    final d = phone.replaceAll(RegExp(r'\D'), '');
+    return d.length >= 10 ? d.substring(d.length - 10) : d;
+  }
+
   Future<void> switchRole(UserRole newRole) async {
     _activeRole = newRole;
     final prefs = await SharedPreferences.getInstance();
@@ -402,35 +574,159 @@ class UserStateService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Update Seeker profile
   Future<void> updateProfile({
     required String name,
+    String? phone,
     String? email,
+    String? avatarBase64,
+    String? emergencyName,
+    String? emergencyPhone,
   }) async {
     _userName = name;
+    if (phone != null && phone.isNotEmpty) _phoneNumber = phone;
     if (email != null) _userEmail = email;
+    if (avatarBase64 != null) _avatarBase64 = avatarBase64;
+    if (emergencyName != null) _emergencyContactName = emergencyName;
+    if (emergencyPhone != null) _emergencyContactPhone = emergencyPhone;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_name', _userName);
+    if (phone != null && phone.isNotEmpty) await prefs.setString('auth_phone', _phoneNumber);
     if (email != null) await prefs.setString('auth_email', _userEmail);
-
+    if (avatarBase64 != null) await prefs.setString('auth_avatar_b64', _avatarBase64);
+    await prefs.setString('emergency_contact_name', _emergencyContactName);
+    await prefs.setString('emergency_contact_phone', _emergencyContactPhone);
     notifyListeners();
   }
 
-  /// Add a new vehicle to seeker garage
   Future<void> addVehicle(UserVehicle vehicle) async {
-    _vehicles.add(vehicle);
-    _activeVehicle = vehicle;
+    final normalized = _vehicles.isEmpty ? vehicle.copyWith(isDefault: true) : vehicle;
+    if (normalized.isDefault) {
+      for (var i = 0; i < _vehicles.length; i++) {
+        _vehicles[i] = _vehicles[i].copyWith(isDefault: false);
+      }
+    }
+    _vehicles.add(normalized);
+    _activeVehicle = normalized;
+    await _persistVehicles();
     notifyListeners();
   }
 
-  /// Set the active selected vehicle
-  void setActiveVehicle(UserVehicle vehicle) {
-    _activeVehicle = vehicle;
+  Future<void> removeVehicle(String id) async {
+    _vehicles.removeWhere((v) => v.id == id);
+    if (_activeVehicle?.id == id) {
+      _activeVehicle = _vehicles.isNotEmpty ? _vehicles.first : null;
+    }
+    await _persistVehicles();
     notifyListeners();
   }
 
-  /// Register or update Provider facility
+  Future<void> setActiveVehicle(UserVehicle vehicle) async {
+    for (var i = 0; i < _vehicles.length; i++) {
+      _vehicles[i] = _vehicles[i].copyWith(isDefault: _vehicles[i].id == vehicle.id);
+    }
+    _activeVehicle = vehicle.copyWith(isDefault: true);
+    await _persistVehicles();
+    notifyListeners();
+  }
+
+  Future<void> _persistVehicles() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'user_vehicles_list',
+      jsonEncode(_vehicles.map((v) => v.toJson()).toList()),
+    );
+    if (_activeVehicle != null) {
+      await prefs.setString('selected_vehicle_name', '${_activeVehicle!.make} ${_activeVehicle!.model}');
+      await prefs.setString('selected_vehicle_reg', _activeVehicle!.plateNumber);
+    }
+  }
+
+  Future<void> toggleSavedLocation(String spotId) async {
+    if (_savedLocationIds.contains(spotId)) {
+      _savedLocationIds.remove(spotId);
+    } else {
+      _savedLocationIds.add(spotId);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('saved_parking_ids', _savedLocationIds.toList());
+    notifyListeners();
+  }
+
+  Future<void> addNotification(String title, String body) async {
+    _notifications.insert(
+      0,
+      AppNotification(
+        id: 'notif_${DateTime.now().millisecondsSinceEpoch}',
+        title: title,
+        body: body,
+        timestamp: DateTime.now(),
+      ),
+    );
+    await _persistNotifications();
+    notifyListeners();
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    for (var i = 0; i < _notifications.length; i++) {
+      _notifications[i] = _notifications[i].copyWith(read: true);
+    }
+    await _persistNotifications();
+    notifyListeners();
+  }
+
+  Future<void> clearNotifications() async {
+    _notifications.clear();
+    await _persistNotifications();
+    notifyListeners();
+  }
+
+  void consumeLoginToast() {
+    _pendingLoginToast = false;
+  }
+
+  Future<void> markTourCompleted() async {
+    _hasCompletedTour = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('has_completed_app_tour', true);
+    notifyListeners();
+  }
+
+  Future<void> resetTour() async {
+    _hasCompletedTour = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('has_completed_app_tour', false);
+    notifyListeners();
+  }
+
+  Future<void> addDelegation(VehicleDelegation delegation) async {
+    _delegations.insert(0, delegation);
+    await _persistDelegations();
+    notifyListeners();
+  }
+
+  Future<void> removeDelegation(String id) async {
+    _delegations.removeWhere((d) => d.id == id);
+    await _persistDelegations();
+    notifyListeners();
+  }
+
+  Future<void> _persistDelegations() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'vehicle_delegations',
+      jsonEncode(_delegations.map((d) => d.toJson()).toList()),
+    );
+  }
+
+  Future<void> _persistNotifications() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'user_notifications',
+      jsonEncode(_notifications.map((n) => n.toJson()).toList()),
+    );
+  }
+
   Future<void> saveProviderFacility(ProviderFacility facility) async {
     _providerFacility = facility;
     final prefs = await SharedPreferences.getInstance();
@@ -438,7 +734,6 @@ class UserStateService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Update verification status of current facility (e.g., when approved by Super Admin)
   Future<void> updateFacilityVerificationStatus(VerificationStatus status) async {
     if (_providerFacility != null) {
       _providerFacility = _providerFacility!.copyWith(verificationStatus: status);
@@ -448,7 +743,6 @@ class UserStateService extends ChangeNotifier {
     }
   }
 
-  /// Log in directly using phone/username/email + password (0 OTPs needed)
   Future<Map<String, dynamic>> loginWithPassword({
     required String identifier,
     required String password,
@@ -458,7 +752,6 @@ class UserStateService extends ChangeNotifier {
     final cleanPwd = password.trim();
     final roleStr = role == UserRole.provider ? 'PROVIDER' : 'SEEKER';
 
-    // 1. Attempt backend authentication
     try {
       final response = await ApiClient().dio.post('/auth/login-password', data: {
         'identifier': cleanIdentifier,
@@ -476,9 +769,7 @@ class UserStateService extends ChangeNotifier {
         final email = userData?['email']?.toString() ?? '';
 
         final prefs = await SharedPreferences.getInstance();
-        if (token != null) {
-          await prefs.setString('jwt_token', token);
-        }
+        if (token != null) await prefs.setString('jwt_token', token);
 
         await login(
           phone: phone,
@@ -487,18 +778,15 @@ class UserStateService extends ChangeNotifier {
           email: email.isNotEmpty ? email : null,
         );
 
-        await prefs.setString('user_pwd_${_sanitizePhone(phone)}', cleanPwd);
-        await prefs.setBool('user_has_password', true);
+        await savePassword(phone, cleanPwd);
 
-        // Auto-restore provider facility from backend if registered
         if (role == UserRole.provider) {
-          if (providerProfile != null && providerProfile is Map<String, dynamic>) {
+          if (providerProfile is Map<String, dynamic>) {
             _restoreFacilityFromBackendData(providerProfile, phone: phone, name: name, email: email);
           } else {
             await syncProviderProfileFromBackend();
           }
         }
-
         return {'success': true, 'user': userData};
       }
     } catch (e) {
@@ -512,53 +800,42 @@ class UserStateService extends ChangeNotifier {
       debugPrint('[Auth] Backend offline, checking local password fallback: $e');
     }
 
-    // 2. Offline fallback: check locally saved password for this user
     final prefs = await SharedPreferences.getInstance();
     final sanitized = _sanitizePhone(cleanIdentifier);
-    final savedPwd = prefs.getString('user_pwd_$sanitized') ?? prefs.getString('user_pwd_generic');
-
+    final savedPwd = prefs.getString('user_pwd_$sanitized');
     if (savedPwd != null && savedPwd == cleanPwd) {
-      final savedPhone = prefs.getString('auth_phone') ?? cleanIdentifier;
-      final savedName = prefs.getString('auth_name');
-      final savedEmail = prefs.getString('auth_email');
-
       await login(
-        phone: savedPhone,
+        phone: prefs.getString('auth_phone') ?? cleanIdentifier,
         role: role,
-        name: savedName,
-        email: savedEmail,
+        name: prefs.getString('auth_name'),
+        email: prefs.getString('auth_email'),
       );
       return {'success': true, 'offline': true};
     }
 
-    // If no password matched
-    throw Exception('Incorrect mobile/username or password. If this is your first time, please Sign Up.');
+    throw Exception('Incorrect mobile/username or password. If this is your first time, please sign up.');
   }
 
-  /// Store or update password for user locally
   Future<void> savePassword(String phone, String password) async {
     final prefs = await SharedPreferences.getInstance();
-    final sanitized = _sanitizePhone(phone);
-    await prefs.setString('user_pwd_$sanitized', password.trim());
-    await prefs.setString('user_pwd_generic', password.trim());
+    await prefs.setString('user_pwd_${_sanitizePhone(phone)}', password.trim());
     await prefs.setBool('user_has_password', true);
   }
 
-  static String _sanitizePhone(String phone) {
-    return phone.replaceAll(RegExp(r'[^0-9]'), '');
-  }
+  static String _sanitizePhone(String phone) => phone.replaceAll(RegExp(r'[^0-9]'), '');
 
-  /// Sync provider profile and listed spaces from backend
   Future<void> syncProviderProfileFromBackend() async {
     try {
       final res = await ApiClient().dio.get('/providers/dashboard');
       if (res.data != null && res.data['profile'] != null) {
         final profile = res.data['profile'] as Map<String, dynamic>;
         final user = profile['user'] as Map<String, dynamic>?;
-        final phone = user?['phone']?.toString() ?? _phoneNumber;
-        final name = user?['name']?.toString() ?? _userName;
-        final email = user?['email']?.toString() ?? _userEmail;
-        _restoreFacilityFromBackendData(profile, phone: phone, name: name, email: email);
+        _restoreFacilityFromBackendData(
+          profile,
+          phone: user?['phone']?.toString() ?? _phoneNumber,
+          name: user?['name']?.toString() ?? _userName,
+          email: user?['email']?.toString() ?? _userEmail,
+        );
       }
     } catch (e) {
       debugPrint('[UserState] syncProviderProfileFromBackend error: $e');
@@ -574,26 +851,23 @@ class UserStateService extends ChangeNotifier {
     try {
       final spaces = profileData['parkingSpaces'] as List<dynamic>?;
       final space = (spaces != null && spaces.isNotEmpty) ? spaces.first as Map<String, dynamic> : null;
-
       final displayName = profileData['displayName']?.toString() ?? (name?.isNotEmpty == true ? name! : 'My Parking Bay');
-      final category = profileData['providerType']?.toString() ?? 'INDIVIDUAL';
-      final vStatusStr = space != null ? space['verificationStatus']?.toString() : profileData['verificationStatus']?.toString();
 
       final facility = ProviderFacility(
         id: space?['id']?.toString() ?? profileData['id']?.toString() ?? 'fac_${DateTime.now().millisecondsSinceEpoch}',
-        category: category,
+        category: profileData['providerType']?.toString() ?? 'INDIVIDUAL',
         businessName: displayName,
         contactPerson: name?.isNotEmpty == true ? name! : displayName,
         contactPhone: phone,
-        contactEmail: (email != null && email.isNotEmpty) ? email : 'host@parksync.in',
+        contactEmail: email ?? '',
         facilityName: space?['title']?.toString() ?? '$displayName Parking',
-        address: space?['address']?.toString() ?? 'Main Street',
+        address: space?['address']?.toString() ?? '',
         city: space?['city']?.toString() ?? 'Pune',
-        pincode: space?['pincode']?.toString() ?? '411001',
+        pincode: space?['pincode']?.toString() ?? '',
         latitude: (space?['latitude'] as num?)?.toDouble() ?? 18.5204,
         longitude: (space?['longitude'] as num?)?.toDouble() ?? 73.8567,
-        totalBays: space?['totalBays'] ?? 4,
-        availableBays: space?['availableBays'] ?? 4,
+        totalBays: (space?['totalBays'] as num?)?.toInt() ?? 4,
+        availableBays: (space?['availableBays'] as num?)?.toInt() ?? 4,
         slotType: space?['spaceType']?.toString() ?? 'Covered',
         heightClearance: '2.4 m',
         allowedVehicles: const ['Hatchback', 'Sedan', 'SUV'],
@@ -606,21 +880,22 @@ class UserStateService extends ChangeNotifier {
         operatingHours: '24 Hours',
         operatingDays: 'All Days',
         isInstantBooking: true,
-        verificationStatus: VerificationStatusExtension.fromCode(vStatusStr),
+        verificationStatus: VerificationStatus.approved,
       );
-
       saveProviderFacility(facility);
     } catch (e) {
       debugPrint('[UserState] Error restoring facility from backend: $e');
     }
   }
 
-  /// Log out
   Future<void> logout() async {
     _isLoggedIn = false;
     _phoneNumber = '';
     _userName = '';
     _userEmail = '';
+    _avatarBase64 = '';
+    _emergencyContactName = '';
+    _emergencyContactPhone = '';
     _activeRole = UserRole.seeker;
     _providerFacility = null;
 
@@ -630,9 +905,11 @@ class UserStateService extends ChangeNotifier {
     await prefs.remove('auth_phone');
     await prefs.remove('auth_name');
     await prefs.remove('auth_email');
+    await prefs.remove('auth_avatar_b64');
     await prefs.remove('auth_active_role');
+    await prefs.remove('emergency_contact_name');
+    await prefs.remove('emergency_contact_phone');
     await prefs.remove('provider_facility_data');
-
     notifyListeners();
   }
 }

@@ -127,6 +127,81 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
 };
 
 /**
+ * Direct Phone Login (NO OTP required for existing registered accounts)
+ * POST /api/auth/login-phone
+ */
+export const loginWithPhone = async (req: Request, res: Response): Promise<void> => {
+  const { phone, role } = req.body || {};
+  const raw = String(phone || '').trim();
+  const digits = raw.replace(/\D/g, '');
+  const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+
+  if (last10.length < 10) {
+    res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
+    return;
+  }
+
+  const targetRole = role?.toString().toUpperCase() === 'PROVIDER' ? 'PROVIDER' : 'SEEKER';
+
+  try {
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone: raw },
+          { phone: `+91${last10}` },
+          { phone: `91${last10}` },
+          { phone: last10 },
+        ],
+      },
+      include: {
+        roles: true,
+        providerProfile: {
+          include: {
+            parkingSpaces: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        exists: false,
+        error: 'Account does not exist. Please sign up to create a new account.',
+      });
+      return;
+    }
+
+    const token = jwt.sign(
+      { userId: user.id, roles: user.roles?.map((r: any) => r.role) || [targetRole] },
+      process.env.JWT_SECRET || 'secret',
+      { expiresIn: '30d' }
+    );
+
+    res.json({
+      success: true,
+      exists: true,
+      message: 'Logged in successfully!',
+      user: {
+        id: user.id,
+        phone: user.phone,
+        name: user.name,
+        email: user.email,
+        profileImageUrl: user.profileImageUrl,
+        roles: user.roles?.map((r: any) => r.role) || [targetRole],
+      },
+      providerProfile: user.providerProfile || null,
+      token,
+    });
+  } catch (error: any) {
+    console.error('Error in loginWithPhone:', error);
+    res.status(503).json({
+      error: 'Unable to check account right now. Please try again.',
+    });
+  }
+};
+
+/**
  * Standard Password Login for Existing Returning Users
  * POST /api/auth/login-password
  */
@@ -341,10 +416,54 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
       phone: user.phone,
       name: user.name,
       email: user.email,
+      profileImageUrl: user.profileImageUrl,
       roles: user.roles.map((r) => r.role),
       providerProfile: user.providerProfile,
     });
   } catch (error) {
     res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+/**
+ * Update current authenticated user profile in real time (phone stays OTP-locked)
+ * PATCH /api/auth/me
+ */
+export const updateMe = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = (req as any).user.userId;
+    const { name, email, profileImageUrl } = req.body || {};
+
+    const data: Record<string, any> = {};
+    if (typeof name === 'string' && name.trim().length > 0) {
+      data.name = name.trim();
+    }
+    if (typeof email === 'string') {
+      data.email = email.trim() || null;
+    }
+    if (typeof profileImageUrl === 'string') {
+      data.profileImageUrl = profileImageUrl;
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data,
+      include: { roles: true },
+    });
+
+    res.json({
+      success: true,
+      user: {
+        id: updated.id,
+        phone: updated.phone,
+        name: updated.name,
+        email: updated.email,
+        profileImageUrl: updated.profileImageUrl,
+        roles: updated.roles.map((r) => r.role),
+      },
+    });
+  } catch (error) {
+    console.error('Error in updateMe:', error);
+    res.status(500).json({ error: 'Failed to update profile' });
   }
 };

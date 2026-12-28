@@ -231,10 +231,10 @@ class MessageCentralService {
 
     // 1. If dev mock verification ID or unconfigured credentials, allow 1234 or 123456
     if (!this.isConfigured() || (verificationId && verificationId.startsWith('dev_mock_'))) {
-      if (code === '1234' || code === '123456' || code.length >= 4) {
+      if (code === '1234' || code === '123456') {
         return { verified: true };
       }
-      return { verified: false, error: 'Invalid verification code' };
+      return { verified: false, error: 'Invalid verification code (use 1234 or 123456 in dev mode)' };
     }
 
     // 2. Real MessageCentral validation

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parksync/l10n/app_localizations.dart';
+import '../../../core/parking_service.dart';
 import '../../../core/user_state_service.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/neumorphic_container.dart';
@@ -39,11 +40,28 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
     {'time': '07:00 PM', 'hour': 19, 'minute': 0, 'status': 'Available'},
   ];
 
-  final double _hourlyRate = 50.0;
+  double _hourlyRate = 50.0;
   final double _platformFee = 10.0;
+  ParkingLotItem? _loadedSpace;
 
   double get _subtotal => (_durationMinutes / 60.0) * _hourlyRate;
   double get _totalAmount => _subtotal + _platformFee;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSpaceDetails();
+  }
+
+  Future<void> _loadSpaceDetails() async {
+    final space = await ParkingService.fetchSpaceById(widget.parkingId);
+    if (space != null && mounted) {
+      setState(() {
+        _loadedSpace = space;
+        _hourlyRate = space.pricePerHour;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -760,9 +778,9 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: AppTheme.success.withValues(alpha: 0.45)),
                         ),
-                        child: const Text(
-                          '● 4 BAYS AVAILABLE NOW',
-                          style: TextStyle(
+                        child: Text(
+                          '● ${_loadedSpace?.availableBays ?? 4} BAYS AVAILABLE NOW',
+                          style: const TextStyle(
                             color: Color(0xFF4ADE80),
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
@@ -797,7 +815,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Metro Grand Parking Bay',
+                                  _loadedSpace?.name ?? 'ParkSync Parking Bay',
                                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w800,
@@ -810,12 +828,18 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                     Icon(Icons.location_on_outlined,
                                         size: 16, color: isDark ? const Color(0xFFD6EAE5) : Theme.of(context).colorScheme.outline),
                                     const SizedBox(width: 4),
-                                    Text(
-                                      '0.3 km away • National Hub',
-                                      style: TextStyle(
-                                        color: isDark ? const Color(0xFFD6EAE5) : AppTheme.textSecondaryLight,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
+                                    Expanded(
+                                      child: Text(
+                                        _loadedSpace != null
+                                            ? '${_loadedSpace!.area}${_loadedSpace!.city.isNotEmpty ? ", ${_loadedSpace!.city}" : ""}'
+                                            : 'Verified Parking Location',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: isDark ? const Color(0xFFD6EAE5) : AppTheme.textSecondaryLight,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                        ),
                                       ),
                                     ),
                                   ],

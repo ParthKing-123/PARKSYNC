@@ -1,117 +1,260 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../shared/theme/app_theme.dart';
-import '../../../../shared/widgets/animated_floating_background.dart';
-import '../../../../shared/widgets/neumorphic_container.dart';
-import 'package:parksync/l10n/app_localizations.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/parksync_logo.dart';
 
-/// Informational guide explaining the two personas (Buyer/Driver vs Seller/Provider)
-/// with seamless deep links to explore parking or list a space.
+/// Exact "Choose Your Role" screen matching attached screenshot:
+/// - Rounded square back button + centered ParkSync wordmark
+/// - Heading: "Choose Your Role"
+/// - Highlighted yellow-bordered "Car Owner" card with yellow check circle
+/// - Full-width yellow "Continue with Mobile Number →" button
+/// - Soft grey "Want to list your parking? Become a Parking Owner >" card
+/// - Divider "or"
+/// - "Already have an account? Log In →"
 class RoleSelectionScreen extends StatelessWidget {
   const RoleSelectionScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final isEn = l != null;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12.0),
-          child: Center(
-            child: NeumorphicIconBadge(
-              icon: Icons.arrow_back_ios_new_rounded,
-              size: 38,
-              iconSize: 18,
-              onTap: () => context.go('/guest-home'),
-            ),
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: AnimatedFloatingBackground(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Tag
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.forestGreen.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppTheme.forestGreen.withValues(alpha: 0.3)),
+      backgroundColor: AppTheme.white,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Top bar
+              Row(
+                children: [
+                  _SquareBackButton(
+                    onTap: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/home');
+                      }
+                    },
                   ),
-                  child: Text(
-                    isEn ? l.howItWorks : 'How ParkSync Works',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: isDark ? AppTheme.butter : AppTheme.forestGreen,
-                          fontWeight: FontWeight.w600,
+                  const Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: 44),
+                        child: ParkSyncWordmark(fontSize: 28),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 44),
+
+              // Title
+              Text(
+                'Choose Your Role',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.ink,
+                  letterSpacing: -0.5,
+                ),
+              ),
+
+              const SizedBox(height: 28),
+
+              // Selected Car Owner card
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                decoration: BoxDecoration(
+                  color: AppTheme.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.yellow, width: 1.6),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppTheme.yellowSoft,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.directions_car_filled_rounded,
+                        color: AppTheme.yellow,
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Car Owner',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Find & book parking slots',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13.5,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.yellow,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.check_rounded, size: 15, color: AppTheme.ink),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 22),
+
+              // Primary CTA button
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: ElevatedButton(
+                  onPressed: () => context.push('/seeker-profile-setup', extra: {'role': 'seeker'}),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.yellow,
+                    foregroundColor: AppTheme.ink,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.smartphone_rounded, size: 20, color: AppTheme.ink),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Continue with Mobile Number',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.ink,
+                          ),
                         ),
+                      ),
+                      const Icon(Icons.arrow_forward_rounded, size: 20, color: AppTheme.ink),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Two ways to\nuse ParkSync.',
-                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                        fontSize: 34,
-                        letterSpacing: -1.0,
+              ),
+
+              const SizedBox(height: 22),
+
+              // Become a Parking Owner card
+              InkWell(
+                onTap: () => context.push('/provider-onboarding'),
+                borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.bgScaffold,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: AppTheme.white,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.apartment_rounded,
+                          color: AppTheme.ink,
+                          size: 23,
+                        ),
                       ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Whether you need a guaranteed parking spot or have extra bays to monetize, ParkSync connects drivers and hosts seamlessly.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        height: 1.5,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Want to list your parking?',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Become a Parking Owner',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.ink,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                ),
-                const SizedBox(height: 36),
-
-                // Card 1: Driver Persona
-                _PersonaCard(
-                  title: isEn ? l.forDrivers : 'Find & Reserve Parking',
-                  subtitle: 'FOR DRIVERS',
-                  description: isEn
-                      ? l.forDriversDesc
-                      : 'Search, navigate, and book verified parking bays across India with guaranteed space and live status.',
-                  icon: Icons.directions_car_rounded,
-                  accentColor: AppTheme.forestGreen,
-                  buttonText: isEn ? l.exploreParking : 'Explore Parking',
-                  onTap: () => context.go('/guest-home'),
-                ),
-
-                const SizedBox(height: 18),
-
-                // Card 2: Provider Persona
-                _PersonaCard(
-                  title: isEn ? l.forProviders : 'List & Monetize Bays',
-                  subtitle: 'FOR HOSTS & BUSINESSES',
-                  description: isEn
-                      ? l.forProvidersDesc
-                      : 'Turn empty driveways, restaurant slots, or corporate basements into passive income.',
-                  icon: Icons.storefront_rounded,
-                  accentColor: AppTheme.forestGreenLight,
-                  buttonText: isEn ? l.listYourSpace : 'List Your Space',
-                  onTap: () => context.push('/provider-onboarding'),
-                ),
-
-                const Spacer(),
-
-                Center(
-                  child: TextButton(
-                    onPressed: () => context.go('/guest-home'),
-                    child: const Text('Continue to Marketplace →', style: TextStyle(fontWeight: FontWeight.w700)),
+                      const Icon(Icons.chevron_right_rounded, color: AppTheme.ink),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
-              ],
-            ),
+              ),
+
+              const SizedBox(height: 30),
+
+              // "or" divider
+              const _OrDivider(),
+
+              const SizedBox(height: 28),
+
+              // Already have an account? Log In ->
+              Text(
+                'Already have an account?',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: () => context.push('/login'),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Log In',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.yellow,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.arrow_forward_rounded, size: 17, color: AppTheme.yellow),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -119,98 +262,50 @@ class RoleSelectionScreen extends StatelessWidget {
   }
 }
 
-class _PersonaCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String description;
-  final IconData icon;
-  final Color accentColor;
-  final String buttonText;
+class _SquareBackButton extends StatelessWidget {
   final VoidCallback onTap;
-
-  const _PersonaCard({
-    required this.title,
-    required this.subtitle,
-    required this.description,
-    required this.icon,
-    required this.accentColor,
-    required this.buttonText,
-    required this.onTap,
-  });
+  const _SquareBackButton({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return NeumorphicCard(
-      padding: const EdgeInsets.all(20),
-      radius: 20,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: accentColor, size: 24),
-              ),
-              const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: accentColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            description,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 13,
-                  height: 1.5,
-                ),
-          ),
-          const SizedBox(height: 16),
-          NeumorphicButton(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            onPressed: onTap,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  buttonText,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Icon(Icons.arrow_forward_rounded, size: 14),
-              ],
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: AppTheme.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.border, width: 1.2),
+        ),
+        child: const Icon(Icons.arrow_back_rounded, size: 20, color: AppTheme.ink),
+      ),
+    );
+  }
+}
+
+class _OrDivider extends StatelessWidget {
+  const _OrDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Expanded(child: Divider(color: AppTheme.borderLight, thickness: 1)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Text(
+            'or',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 14,
+              color: AppTheme.textMuted,
+              fontWeight: FontWeight.w500,
             ),
           ),
-        ],
-      ),
+        ),
+        const Expanded(child: Divider(color: AppTheme.borderLight, thickness: 1)),
+      ],
     );
   }
 }
