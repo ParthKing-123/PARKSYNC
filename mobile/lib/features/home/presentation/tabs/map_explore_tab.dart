@@ -21,6 +21,8 @@ class MapExploreTab extends StatefulWidget {
   final List<ParkingLotItem> spots;
   final LatLng userLocation;
   final bool gpsActive;
+  final String? focusSpotId;
+  final int focusTrigger;
   final VoidCallback onRecenterGps;
 
   const MapExploreTab({
@@ -28,6 +30,8 @@ class MapExploreTab extends StatefulWidget {
     required this.spots,
     required this.userLocation,
     this.gpsActive = false,
+    this.focusSpotId,
+    this.focusTrigger = 0,
     required this.onRecenterGps,
   });
 
@@ -45,6 +49,7 @@ class _MapExploreTabState extends State<MapExploreTab> {
   bool _isSearching = false;
   bool _mapReady = false;
   bool _hasCenteredOnRealGps = false;
+  bool _handledInitialFocus = false;
   List<Map<String, dynamic>> _suggestions = [];
   Timer? _debounce;
 
@@ -62,8 +67,33 @@ class _MapExploreTabState extends State<MapExploreTab> {
     } catch (_) {}
   }
 
+  void _tryFocusRequestedSpot() {
+    final targetId = widget.focusSpotId;
+    if (targetId == null || targetId.isEmpty || widget.spots.isEmpty) return;
+    ParkingLotItem? match;
+    for (final s in widget.spots) {
+      if (s.id == targetId) {
+        match = s;
+        break;
+      }
+    }
+    if (match == null) return;
+    _handledInitialFocus = true;
+    _hasCenteredOnRealGps = true;
+    final focused = match;
+    setState(() => _pinLocation = focused.latLng);
+    _resolveAddress(focused.latLng);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _moveMapSafely(focused.latLng, 16.0);
+    });
+  }
+
   void _centerOnGpsIfNeeded() {
     if (!_mapReady) return;
+    if (!_handledInitialFocus && widget.focusSpotId != null && widget.spots.isNotEmpty) {
+      _tryFocusRequestedSpot();
+      return;
+    }
     if (widget.gpsActive && !_hasCenteredOnRealGps) {
       _hasCenteredOnRealGps = true;
       _pinLocation = widget.userLocation;
@@ -75,6 +105,14 @@ class _MapExploreTabState extends State<MapExploreTab> {
   @override
   void didUpdateWidget(covariant MapExploreTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if ((widget.focusTrigger != oldWidget.focusTrigger ||
+            (oldWidget.spots.isEmpty && widget.spots.isNotEmpty)) &&
+        widget.focusSpotId != null &&
+        widget.focusSpotId!.isNotEmpty &&
+        (!_handledInitialFocus || widget.focusTrigger != oldWidget.focusTrigger)) {
+      _tryFocusRequestedSpot();
+      return;
+    }
     final gpsJustActivated = !oldWidget.gpsActive && widget.gpsActive;
     final locationChanged = oldWidget.userLocation != widget.userLocation;
 
@@ -261,71 +299,77 @@ class _MapExploreTabState extends State<MapExploreTab> {
   void _openSpotsListSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppTheme.white,
+      backgroundColor: AppTheme.surface(context),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.45,
-        maxChildSize: 0.85,
-        builder: (_, scrollCtrl) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: AppTheme.border, borderRadius: BorderRadius.circular(2)),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.45,
+          maxChildSize: 0.85,
+          builder: (_, scrollCtrl) => Padding(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(ctx).padding.bottom + 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: AppTheme.hairline(ctx), borderRadius: BorderRadius.circular(2)),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Parking Lots (${widget.spots.length})',
-                style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink),
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: widget.spots.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No parking lots available in this area yet.',
-                          style: GoogleFonts.plusJakartaSans(color: AppTheme.textSecondary),
+                const SizedBox(height: 14),
+                Text(
+                  'Parking Lots (${widget.spots.length})',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.inkText(ctx)),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: widget.spots.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No parking lots available in this area yet.',
+                            style: GoogleFonts.plusJakartaSans(color: AppTheme.subText(ctx)),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollCtrl,
+                          itemCount: widget.spots.length,
+                          separatorBuilder: (_, __) => Divider(color: AppTheme.hairline(ctx)),
+                          itemBuilder: (_, i) {
+                            final s = widget.spots[i];
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Container(
+                                width: 44,
+                                height: 44,
+                                decoration: const BoxDecoration(color: AppTheme.charcoalDark, shape: BoxShape.circle),
+                                child: const Icon(Icons.directions_car_filled_rounded, color: AppTheme.white, size: 22),
+                              ),
+                              title: Text(
+                                s.name,
+                                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, color: AppTheme.inkText(ctx)),
+                              ),
+                              subtitle: Text(
+                                '${s.area} · ₹${s.pricePerHour.round()}/hr',
+                                style: GoogleFonts.plusJakartaSans(color: AppTheme.subText(ctx), fontSize: 12.5),
+                              ),
+                              trailing: Icon(Icons.chevron_right_rounded, color: AppTheme.subText(ctx)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                _mapCtrl.move(s.latLng, 15.0);
+                                _openSpotSheet(s);
+                              },
+                            );
+                          },
                         ),
-                      )
-                    : ListView.separated(
-                        controller: scrollCtrl,
-                        itemCount: widget.spots.length,
-                        separatorBuilder: (_, __) => const Divider(color: AppTheme.borderLight),
-                        itemBuilder: (_, i) {
-                          final s = widget.spots[i];
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: const BoxDecoration(color: AppTheme.charcoalDark, shape: BoxShape.circle),
-                              child: const Icon(Icons.directions_car_filled_rounded, color: AppTheme.white, size: 22),
-                            ),
-                            title: Text(s.name, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
-                            subtitle: Text(
-                              '${s.area} · ₹${s.pricePerHour.round()}/hr',
-                              style: GoogleFonts.plusJakartaSans(color: AppTheme.textSecondary, fontSize: 12.5),
-                            ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              _mapCtrl.move(s.latLng, 15.0);
-                              _openSpotSheet(s);
-                            },
-                          );
-                        },
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -362,7 +406,9 @@ class _MapExploreTabState extends State<MapExploreTab> {
             maxZoom: 19.0,
             onMapReady: () {
               _mapReady = true;
-              if (widget.gpsActive) {
+              if (widget.focusSpotId != null && widget.spots.isNotEmpty) {
+                _tryFocusRequestedSpot();
+              } else if (widget.gpsActive) {
                 _centerOnGpsIfNeeded();
               } else {
                 _moveMapSafely(widget.userLocation, 14.5);

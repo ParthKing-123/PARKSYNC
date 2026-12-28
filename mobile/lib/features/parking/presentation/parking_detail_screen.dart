@@ -3,23 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import '../../../core/api_client.dart';
 import '../../../core/parking_service.dart';
 import '../../../core/user_state_service.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/parksync_toast.dart';
 
-enum _BookingMode { hourly, customDate, monthly }
+enum _BookingMode { hourly, monthly }
 
-/// Exact Parking Detail & Slide-to-Book interface matching attached screenshots:
-/// - Dark hero header with floating back & heart buttons + carousel dots
-/// - Curved overlapping sheet with title, ₹/hr, location, nav icon, rating badge
+/// ParkSync Parking Detail & Slide-to-Book interface:
+/// - Real demo parking lot hero image with floating back & heart buttons
+/// - Curved overlapping sheet with title, ₹/hr, location, "Show Me" map button, rating
 /// - Facilities chips ("6 Slots", "6:00 AM - 11:00 PM", CCTV, Covered, EV)
-/// - Select Vehicle (dashed yellow "+ Add a Vehicle to Book" if empty, else selectable chips)
-/// - 3 Booking Modes: Hourly | Custom Date | Monthly (full 30-day pass with 20% off!)
-/// - Select Time timeline card (yellow dot → line → red square) opening crisp
-///   Cupertino scroll-wheel "Select Start Time" & "Select End Time" modals
-/// - Bottom SafeArea bar: Duration & Total Amount + draggable "Slide To Book • ₹XX" control
+/// - Select Vehicle (required before Slide-To-Book unlocks!)
+/// - 2 Booking Modes: Hourly (custom Date + Time for Start & End) | Monthly (1 to 6 months max)
+/// - Sliding opens a Payment Method Bottom Sheet (UPI / Card / Pay on Arrival) before confirming
 class ParkingDetailScreen extends StatefulWidget {
   final String parkingId;
   const ParkingDetailScreen({super.key, required this.parkingId});
@@ -31,9 +28,8 @@ class ParkingDetailScreen extends StatefulWidget {
 class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
   ParkingLotItem? _space;
   bool _loading = true;
-  bool _isBooking = false;
-
   _BookingMode _mode = _BookingMode.hourly;
+  int _selectedMonths = 1; // 1 to 6 max
   late DateTime _startDateTime;
   late DateTime _endDateTime;
   double _sliderProgress = 0.0;
@@ -42,7 +38,6 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    // Default 6:00 PM to 8:00 PM today (or next rounded hour if past)
     final startHour = now.hour >= 18 ? (now.hour + 1) % 24 : 18;
     _startDateTime = DateTime(now.year, now.month, now.day, startHour, 0);
     _endDateTime = _startDateTime.add(const Duration(hours: 2));
@@ -53,62 +48,76 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
     final loaded = await ParkingService.fetchSpaceById(widget.parkingId);
     if (!mounted) return;
     setState(() {
-      _space = loaded ??
-          ParkingLotItem(
-            id: widget.parkingId,
-            name: 'Rankala Lake Plaza Parking',
-            area: 'Rankala Lake',
-            city: 'Kolhapur',
-            address: 'Phulewadi Rankala Rd, Kolhapur',
-            latitude: 16.6928,
-            longitude: 74.2122,
-            pricePerHour: 30,
-            totalBays: 6,
-            availableBays: 4,
-            covered: true,
-            cctv: true,
-            security: true,
-            rating: 4.8,
-          );
+      _space = loaded ?? ParkingService.defaultSampleSpaces().first;
       _loading = false;
     });
   }
 
   double get _rate => _space?.pricePerHour ?? 40.0;
 
+  int _discountPercentForMonths(int months) {
+    switch (months) {
+      case 1:
+        return 20;
+      case 2:
+        return 22;
+      case 3:
+        return 25;
+      case 4:
+        return 26;
+      case 5:
+        return 28;
+      case 6:
+        return 30;
+      default:
+        return 20;
+    }
+  }
+
+  double _monthlyUnitRate(int months) {
+    final discount = _discountPercentForMonths(months) / 100.0;
+    return (_rate * 5 * 30 * (1.0 - discount)).roundToDouble();
+  }
+
   double get _durationHours {
-    if (_mode == _BookingMode.monthly) return 24.0 * 30;
+    if (_mode == _BookingMode.monthly) return 24.0 * 30 * _selectedMonths;
     final mins = _endDateTime.difference(_startDateTime).inMinutes;
     return (mins <= 0 ? 60 : mins) / 60.0;
   }
 
   double get _totalAmount {
     if (_mode == _BookingMode.monthly) {
-      // Realistic monthly pass: 5 hrs/day * 30 days with 20% discount
-      return (_rate * 5 * 30 * 0.8).roundToDouble();
+      return _monthlyUnitRate(_selectedMonths) * _selectedMonths;
     }
     return (_durationHours * _rate).roundToDouble();
   }
 
   String get _durationLabel {
-    if (_mode == _BookingMode.monthly) return '30 days (Monthly Pass)';
-    if (_mode == _BookingMode.customDate) {
-      final days = (_endDateTime.difference(_startDateTime).inMinutes / (60 * 24));
-      if (days >= 1.0) {
-        return '${days.toStringAsFixed(days == days.roundToDouble() ? 0 : 1)} days';
-      }
+    if (_mode == _BookingMode.monthly) {
+      return '$_selectedMonths ${_selectedMonths == 1 ? 'Month' : 'Months'} (${_selectedMonths * 30} days)';
+    }
+    final totalMins = _endDateTime.difference(_startDateTime).inMinutes;
+    if (totalMins >= 24 * 60) {
+      final days = totalMins ~/ (24 * 60);
+      final remHrs = (totalMins % (24 * 60)) / 60.0;
+      if (remHrs == 0) return '$days ${days == 1 ? 'day' : 'days'}';
+      return '${days}d ${remHrs.toStringAsFixed(1)}h';
     }
     final h = _durationHours;
-    return '${h.toStringAsFixed(h == h.roundToDouble() ? 1 : 1)} hours';
+    return '${h.toStringAsFixed(1)} hours';
   }
 
-  String _formatDateTime(DateTime dt) {
-    final t = DateFormat('h:mm a').format(dt);
-    final d = DateFormat('EEE, d MMM').format(dt);
-    return '$t • $d';
+  String _formatDateOnly(DateTime dt) => DateFormat('EEE, d MMM').format(dt);
+  String _formatTimeOnly(DateTime dt) => DateFormat('h:mm a').format(dt);
+
+  void _openOnMap(ParkingLotItem space) {
+    context.go('/home', extra: {
+      'tab': 1,
+      'focusSpotId': space.id,
+    });
   }
 
-  /// Opens the exact Cupertino scroll-wheel "Select Start Time" / "Select End Time" modal
+  /// Opens the Cupertino scroll-wheel "Select Start Time" / "Select End Time" modal
   Future<void> _openWheelTimePicker({required bool isStart}) async {
     final current = isStart ? _startDateTime : _endDateTime;
     int selectedHour12 = current.hour % 12 == 0 ? 12 : current.hour % 12;
@@ -166,7 +175,6 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Center selection highlight bar
                         Container(
                           height: 48,
                           decoration: BoxDecoration(
@@ -177,7 +185,6 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            // Hour wheel
                             SizedBox(
                               width: 78,
                               child: CupertinoPicker(
@@ -211,7 +218,6 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 color: ink,
                               ),
                             ),
-                            // Minute wheel
                             SizedBox(
                               width: 78,
                               child: CupertinoPicker(
@@ -237,7 +243,6 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 }),
                               ),
                             ),
-                            // AM / PM wheel
                             SizedBox(
                               width: 78,
                               child: CupertinoPicker(
@@ -346,15 +351,23 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
   }
 
   Future<void> _pickDate({required bool isStart}) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final initial = isStart ? _startDateTime : _endDateTime;
+    final firstDate = isStart ? today : DateTime(_startDateTime.year, _startDateTime.month, _startDateTime.day);
+    final safeInitial = initial.isBefore(firstDate) ? firstDate : initial;
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: safeInitial,
+      firstDate: firstDate,
+      lastDate: today.add(const Duration(days: 365)),
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-          colorScheme: Theme.of(ctx).colorScheme.copyWith(primary: AppTheme.yellow, onPrimary: AppTheme.ink),
+          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                primary: AppTheme.yellow,
+                onPrimary: AppTheme.ink,
+              ),
         ),
         child: child!,
       ),
@@ -362,78 +375,89 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
     if (picked == null || !mounted) return;
     setState(() {
       if (isStart) {
-        _startDateTime = DateTime(picked.year, picked.month, picked.day, _startDateTime.hour, _startDateTime.minute);
+        _startDateTime = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _startDateTime.hour,
+          _startDateTime.minute,
+        );
         if (_mode == _BookingMode.monthly) {
-          _endDateTime = _startDateTime.add(const Duration(days: 30));
+          _endDateTime = _startDateTime.add(Duration(days: 30 * _selectedMonths));
         } else if (!_endDateTime.isAfter(_startDateTime)) {
           _endDateTime = _startDateTime.add(const Duration(hours: 2));
         }
       } else {
-        final nextEnd = DateTime(picked.year, picked.month, picked.day, _endDateTime.hour, _endDateTime.minute);
-        _endDateTime = nextEnd.isAfter(_startDateTime) ? nextEnd : _startDateTime.add(const Duration(hours: 2));
+        final nextEnd = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _endDateTime.hour,
+          _endDateTime.minute,
+        );
+        _endDateTime = nextEnd.isAfter(_startDateTime)
+            ? nextEnd
+            : _startDateTime.add(const Duration(hours: 2));
       }
     });
   }
 
-  Future<void> _completeBooking() async {
-    if (_isBooking || _space == null) return;
-    setState(() => _isBooking = true);
-
-    final ref = 'PS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-    final space = _space!;
-    final vehicle = UserStateService.instance.activeVehicle;
-    final total = _totalAmount;
-
-    // 1. Always save locally so it appears immediately in My Bookings → Active
-    await UserStateService.instance.addLocalBooking({
-      'id': ref,
-      'bookingReference': ref,
-      'status': 'CONFIRMED',
-      'totalAmount': total,
+  void _openPaymentSummary(UserVehicle vehicle) {
+    final space = _space;
+    if (space == null) return;
+    context.push('/booking-checkout', extra: {
+      'parkingId': space.id,
+      'parkingName': space.name,
+      'parkingArea': space.area,
+      'parkingCity': space.city,
+      'baseAmount': _totalAmount,
+      'amount': '₹${_totalAmount.toInt()}',
+      'duration': _durationLabel,
+      'mode': _mode.name,
+      'months': _mode == _BookingMode.monthly ? _selectedMonths : 0,
       'startTime': _startDateTime.toIso8601String(),
       'endTime': _endDateTime.toIso8601String(),
-      'mode': _mode.name,
-      'parkingSpace': {
-        'id': space.id,
-        'title': space.name,
-        'area': space.area,
-        'city': space.city,
-      },
-      'vehiclePlate': vehicle?.plateNumber ?? '',
+      'vehicleName': '${vehicle.make} ${vehicle.model}',
+      'vehiclePlate': vehicle.plateNumber,
     });
+  }
 
-    // 2. Also submit to live backend when it's a real DB space (not demo_*)
-    if (!space.id.startsWith('demo_') && UserStateService.instance.isLoggedIn) {
-      try {
-        await ApiClient().dio.post('/bookings', data: {
-          'parkingSpaceId': space.id,
-          'startTime': _startDateTime.toIso8601String(),
-          'endTime': _endDateTime.toIso8601String(),
-          'vehiclePlate': vehicle?.plateNumber,
-          'vehicleModel': vehicle != null ? '${vehicle.make} ${vehicle.model}' : 'Car',
-          'paymentMethod': 'CASH_ON_ARRIVAL',
-        });
-      } catch (e) {
-        debugPrint('[ParkingDetail] Backend booking sync fallback: $e');
+  Widget _buildHeroImage(ParkingLotItem space) {
+    final img = space.imageUrl;
+    if (img != null && img.isNotEmpty) {
+      if (img.startsWith('assets/')) {
+        return Image.asset(
+          img,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _heroFallback(),
+        );
       }
+      return Image.network(
+        img,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _heroFallback(),
+      );
     }
+    return _heroFallback();
+  }
 
-    await UserStateService.instance.addNotification(
-      'Booking Confirmed • $ref',
-      '${space.name} reserved (${_durationLabel}) for ₹${total.toInt()}.',
+  Widget _heroFallback() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF1F0C0F), Color(0xFF14181F)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.local_parking_rounded,
+          size: 64,
+          color: Colors.white.withValues(alpha: 0.25),
+        ),
+      ),
     );
-
-    if (!mounted) return;
-    ParkSyncToast.show(context, message: 'Booking Confirmed • $ref');
-
-    context.go('/booking-confirmation', extra: {
-      'bookingRef': ref,
-      'parkingName': space.name,
-      'date': DateFormat('EEE, d MMM').format(_startDateTime),
-      'slot': '${DateFormat('h:mm a').format(_startDateTime)} to ${DateFormat('h:mm a').format(_endDateTime)}',
-      'duration': _durationLabel,
-      'amount': '₹${total.toInt()}',
-    });
   }
 
   @override
@@ -462,26 +486,25 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  // Dark Hero Banner
+                  // Real Photo Hero Banner with top/bottom gradient scrim
                   SizedBox(
-                    height: 196,
+                    height: 214,
                     width: double.infinity,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Container(
-                          decoration: const BoxDecoration(
+                        _buildHeroImage(space),
+                        // Scrim so back/heart/dots remain legible over bright photos
+                        DecoratedBox(
+                          decoration: BoxDecoration(
                             gradient: LinearGradient(
-                              colors: [Color(0xFF1F0C0F), Color(0xFF14181F)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.local_parking_rounded,
-                              size: 64,
-                              color: Colors.white.withValues(alpha: 0.25),
+                              colors: [
+                                Colors.black.withValues(alpha: 0.45),
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.42),
+                              ],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
                             ),
                           ),
                         ),
@@ -495,7 +518,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                               children: [
                                 _HeroCircleButton(
                                   icon: Icons.arrow_back_rounded,
-                                  color: Colors.black.withValues(alpha: 0.45),
+                                  color: Colors.black.withValues(alpha: 0.52),
                                   iconColor: Colors.white,
                                   onTap: () {
                                     if (context.canPop()) {
@@ -521,29 +544,38 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                             ),
                           ),
                         ),
-                        // Carousel dots
+                        // Bottom badge showing availability
                         Positioned(
-                          bottom: 34,
-                          left: 0,
-                          right: 0,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(color: AppTheme.yellow, shape: BoxShape.circle),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.5),
-                                  shape: BoxShape.circle,
+                          bottom: 36,
+                          left: 16,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.62),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: space.availableBays > 0 ? AppTheme.success : AppTheme.warning,
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${space.availableBays}/${space.totalBays} Bays Open',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -555,7 +587,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                     offset: const Offset(0, -24),
                     child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
                       decoration: BoxDecoration(
                         color: surface,
                         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -583,7 +615,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 child: Text(
                                   space.name,
                                   style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 23,
+                                    fontSize: 22,
                                     fontWeight: FontWeight.w800,
                                     color: ink,
                                     letterSpacing: -0.5,
@@ -619,7 +651,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
 
                           const SizedBox(height: 10),
 
-                          // Location + Navigate Icon + Rating
+                          // Location + "Show Me" Map Button + Rating
                           Row(
                             children: [
                               const Icon(Icons.location_on_rounded, size: 16, color: AppTheme.yellow),
@@ -628,17 +660,35 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 child: Text(
                                   '${space.area}, ${space.city}',
                                   overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 14, color: sub),
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: sub),
                                 ),
                               ),
-                              Container(
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: AppTheme.yellow, width: 1.3),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () => _openOnMap(space),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.yellow.withValues(alpha: isDark ? 0.16 : 0.15),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: AppTheme.yellow, width: 1.2),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.near_me_rounded, size: 14, color: AppTheme.yellow),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Show Me',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: isDark ? AppTheme.yellow : AppTheme.ink,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                child: const Icon(Icons.near_me_rounded, size: 16, color: AppTheme.yellow),
                               ),
                               const SizedBox(width: 10),
                               const Icon(Icons.star_rounded, size: 18, color: AppTheme.yellow),
@@ -646,7 +696,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                               Text(
                                 space.rating.toStringAsFixed(1),
                                 style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 14.5,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                   color: ink,
                                 ),
@@ -674,21 +724,35 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 icon: Icons.access_time_filled_rounded,
                                 label: '6:00 AM - 11:00 PM',
                               ),
-                              if (space.cctv)
-                                const _FacilityChip(icon: Icons.videocam_rounded, label: 'CCTV'),
-                              if (space.covered)
-                                const _FacilityChip(icon: Icons.roofing_rounded, label: 'Covered'),
-                              if (space.hasEv)
-                                const _FacilityChip(icon: Icons.bolt_rounded, label: 'EV'),
+                              if (space.cctv) const _FacilityChip(icon: Icons.videocam_rounded, label: 'CCTV'),
+                              if (space.covered) const _FacilityChip(icon: Icons.roofing_rounded, label: 'Covered'),
+                              if (space.hasEv) const _FacilityChip(icon: Icons.bolt_rounded, label: 'EV'),
                             ],
                           ),
 
                           const SizedBox(height: 20),
 
-                          // Select Vehicle
-                          Text(
-                            'Select Vehicle',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
+                          // Select Vehicle (Required!)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Select Vehicle',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: ink,
+                                ),
+                              ),
+                              Text(
+                                'Required',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.error,
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 10),
                           ListenableBuilder(
@@ -699,7 +763,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 return GestureDetector(
                                   onTap: () => context.push('/add-vehicle'),
                                   child: CustomPaint(
-                                    painter: _DashedBorderPainter(color: AppTheme.yellow.withValues(alpha: 0.55)),
+                                    painter: _DashedBorderPainter(color: AppTheme.yellow.withValues(alpha: 0.65)),
                                     child: Container(
                                       width: double.infinity,
                                       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
@@ -725,12 +789,40 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                               }
                               final active = UserStateService.instance.activeVehicle;
                               return SizedBox(
-                                height: 54,
+                                height: 52,
                                 child: ListView.separated(
                                   scrollDirection: Axis.horizontal,
-                                  itemCount: vehicles.length,
+                                  itemCount: vehicles.length + 1,
                                   separatorBuilder: (_, __) => const SizedBox(width: 10),
                                   itemBuilder: (_, i) {
+                                    if (i == vehicles.length) {
+                                      return GestureDetector(
+                                        onTap: () => context.push('/add-vehicle'),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.mutedSurface(context),
+                                            borderRadius: BorderRadius.circular(14),
+                                            border: Border.all(color: AppTheme.yellow.withValues(alpha: 0.5)),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(Icons.add_rounded, size: 18, color: AppTheme.yellow),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'Add',
+                                                style: GoogleFonts.plusJakartaSans(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppTheme.yellow,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }
                                     final v = vehicles[i];
                                     final sel = active?.id == v.id;
                                     return GestureDetector(
@@ -750,8 +842,11 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Icon(Icons.directions_car_filled_rounded,
-                                                size: 18, color: sel ? AppTheme.yellow : ink),
+                                            Icon(
+                                              Icons.directions_car_filled_rounded,
+                                              size: 18,
+                                              color: sel ? AppTheme.yellow : ink,
+                                            ),
                                             const SizedBox(width: 8),
                                             Text(
                                               '${v.make} ${v.model} (${v.plateNumber})',
@@ -773,7 +868,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
 
                           const SizedBox(height: 22),
 
-                          // Booking Mode Switcher (Hourly | Custom Date | Monthly)
+                          // Booking Mode Switcher (ONLY Hourly | Monthly)
                           Container(
                             height: 44,
                             padding: const EdgeInsets.all(4),
@@ -788,25 +883,18 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                   selected: _mode == _BookingMode.hourly,
                                   onTap: () => setState(() {
                                     _mode = _BookingMode.hourly;
-                                    _endDateTime = _startDateTime.add(const Duration(hours: 2));
-                                  }),
-                                ),
-                                _ModePill(
-                                  label: 'Custom Date',
-                                  selected: _mode == _BookingMode.customDate,
-                                  onTap: () => setState(() {
-                                    _mode = _BookingMode.customDate;
-                                    if (_endDateTime.difference(_startDateTime).inHours < 24) {
-                                      _endDateTime = _startDateTime.add(const Duration(days: 1));
+                                    final diff = _endDateTime.difference(_startDateTime).inHours;
+                                    if (diff <= 0 || diff > 24 * 7) {
+                                      _endDateTime = _startDateTime.add(const Duration(hours: 2));
                                     }
                                   }),
                                 ),
                                 _ModePill(
-                                  label: 'Monthly',
+                                  label: 'Monthly (1–6 Mo)',
                                   selected: _mode == _BookingMode.monthly,
                                   onTap: () => setState(() {
                                     _mode = _BookingMode.monthly;
-                                    _endDateTime = _startDateTime.add(const Duration(days: 30));
+                                    _endDateTime = _startDateTime.add(Duration(days: 30 * _selectedMonths));
                                   }),
                                 ),
                               ],
@@ -815,15 +903,87 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
 
                           const SizedBox(height: 18),
 
-                          // Select Time / Date Timeline Card
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                _mode == _BookingMode.hourly ? 'Select Time' : 'Select Date & Time',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
+                          if (_mode == _BookingMode.hourly) ...[
+                            Text(
+                              'Select Date & Time',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: ink,
                               ),
-                              if (_mode == _BookingMode.monthly)
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                              decoration: BoxDecoration(
+                                color: AppTheme.mutedSurface(context),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Row(
+                                children: [
+                                  Column(
+                                    children: [
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: const BoxDecoration(
+                                          color: AppTheme.yellow,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 1.5,
+                                        height: 52,
+                                        color: isDark ? const Color(0xFF3A4150) : const Color(0xFFD1D5DB),
+                                      ),
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEF4444),
+                                          borderRadius: BorderRadius.circular(2),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      children: [
+                                        _DateTimeSelectorRow(
+                                          label: 'Start',
+                                          dateLabel: _formatDateOnly(_startDateTime),
+                                          timeLabel: _formatTimeOnly(_startDateTime),
+                                          onTapDate: () => _pickDate(isStart: true),
+                                          onTapTime: () => _openWheelTimePicker(isStart: true),
+                                        ),
+                                        Divider(height: 20, color: AppTheme.hairline(context)),
+                                        _DateTimeSelectorRow(
+                                          label: 'End',
+                                          dateLabel: _formatDateOnly(_endDateTime),
+                                          timeLabel: _formatTimeOnly(_endDateTime),
+                                          onTapDate: () => _pickDate(isStart: false),
+                                          onTapTime: () => _openWheelTimePicker(isStart: false),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else ...[
+                            // Monthly Pass: 1 to 6 Months Max with transparent rate breakdown
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Choose Pass Duration',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: ink,
+                                  ),
+                                ),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
@@ -831,7 +991,7 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: Text(
-                                    '20% OFF PASS',
+                                    '${_discountPercentForMonths(_selectedMonths)}% OFF PASS',
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
@@ -839,68 +999,135 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                            decoration: BoxDecoration(
-                              color: AppTheme.mutedSurface(context),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Row(
-                              children: [
-                                // Vertical timeline indicator
-                                Column(
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: const BoxDecoration(color: AppTheme.yellow, shape: BoxShape.circle),
-                                    ),
-                                    Container(
-                                      width: 1.5,
-                                      height: 44,
-                                      color: isDark ? const Color(0xFF3A4150) : const Color(0xFFD1D5DB),
-                                    ),
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFEF4444),
-                                        borderRadius: BorderRadius.circular(2),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      _TimeRow(
-                                        label: 'Start Time',
-                                        value: _formatDateTime(_startDateTime),
-                                        onTap: () => _mode == _BookingMode.hourly
-                                            ? _openWheelTimePicker(isStart: true)
-                                            : _pickDate(isStart: true),
-                                      ),
-                                      Divider(height: 20, color: AppTheme.hairline(context)),
-                                      _TimeRow(
-                                        label: _mode == _BookingMode.monthly ? 'Pass Ends (30 Days)' : 'End Time',
-                                        value: _formatDateTime(_endDateTime),
-                                        onTap: _mode == _BookingMode.monthly
-                                            ? () {}
-                                            : () => _mode == _BookingMode.hourly
-                                                ? _openWheelTimePicker(isStart: false)
-                                                : _pickDate(isStart: false),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               ],
                             ),
-                          ),
+                            const SizedBox(height: 10),
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                                childAspectRatio: 1.55,
+                              ),
+                              itemCount: 6,
+                              itemBuilder: (_, idx) {
+                                final m = idx + 1;
+                                final sel = _selectedMonths == m;
+                                final perMo = _monthlyUnitRate(m).toInt();
+                                return GestureDetector(
+                                  onTap: () => setState(() {
+                                    _selectedMonths = m;
+                                    _endDateTime = _startDateTime.add(Duration(days: 30 * m));
+                                  }),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 160),
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: sel
+                                          ? AppTheme.yellow.withValues(alpha: isDark ? 0.18 : 0.24)
+                                          : AppTheme.mutedSurface(context),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: sel ? AppTheme.yellow : AppTheme.hairline(context),
+                                        width: sel ? 1.7 : 1,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          '$m ${m == 1 ? 'Month' : 'Months'}',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: ink,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '₹$perMo/mo',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: sel ? (isDark ? AppTheme.yellow : AppTheme.ink) : sub,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: AppTheme.mutedSurface(context),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Pass Start Date',
+                                          style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: sub),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _formatDateOnly(_startDateTime),
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: ink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () => _pickDate(isStart: true),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: surface,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: AppTheme.hairline(context)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.calendar_today_rounded, size: 13, color: AppTheme.yellow),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            'Change',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: ink,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Valid until ${_formatDateOnly(_endDateTime)} • ₹${_monthlyUnitRate(_selectedMonths).toInt()}/mo × $_selectedMonths = ₹${_totalAmount.toInt()}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: sub,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -910,132 +1137,284 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
             ),
           ),
 
-          // ── Bottom Pinned Summary + Slide To Book (SafeArea padded!) ─
-          Container(
-            padding: EdgeInsets.fromLTRB(20, 12, 20, bottomSafe + 14),
-            decoration: BoxDecoration(
-              color: surface,
-              border: Border(top: BorderSide(color: AppTheme.hairline(context))),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    RichText(
-                      text: TextSpan(
-                        style: GoogleFonts.plusJakartaSans(fontSize: 13.5),
-                        children: [
-                          TextSpan(text: 'Duration: ', style: TextStyle(color: sub)),
-                          TextSpan(
-                            text: _durationLabel,
-                            style: TextStyle(color: ink, fontWeight: FontWeight.w800),
-                          ),
-                        ],
-                      ),
-                    ),
-                    RichText(
-                      text: TextSpan(
-                        style: GoogleFonts.plusJakartaSans(fontSize: 13.5),
-                        children: [
-                          TextSpan(text: 'Total Amount: ', style: TextStyle(color: sub)),
-                          TextSpan(
-                            text: '₹${_totalAmount.toInt()}',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              color: AppTheme.yellow,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+          // ── Bottom Pinned Summary + Vehicle-Gated Slide To Book ──────
+          ListenableBuilder(
+            listenable: UserStateService.instance,
+            builder: (context, _) {
+              final activeVehicle = UserStateService.instance.activeVehicle;
+              final hasVehicle = activeVehicle != null && UserStateService.instance.vehicles.isNotEmpty;
+
+              return Container(
+                padding: EdgeInsets.fromLTRB(20, 12, 20, bottomSafe + 14),
+                decoration: BoxDecoration(
+                  color: surface,
+                  border: Border(top: BorderSide(color: AppTheme.hairline(context))),
                 ),
-                const SizedBox(height: 12),
-
-                // Draggable Slide-To-Book Track
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final trackWidth = constraints.maxWidth;
-                    const knobSize = 48.0;
-                    const pad = 4.0;
-                    final maxTravel = (trackWidth - knobSize - pad * 2).clamp(1.0, 1000.0);
-
-                    return Container(
-                      height: 56,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: AppTheme.yellow,
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Text(
-                            _isBooking ? 'Confirming...' : 'Slide To Book • ₹${_totalAmount.toInt()}',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.ink,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: RichText(
+                            overflow: TextOverflow.ellipsis,
+                            text: TextSpan(
+                              style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                              children: [
+                                TextSpan(text: 'Duration: ', style: TextStyle(color: sub)),
+                                TextSpan(
+                                  text: _durationLabel,
+                                  style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+                                ),
+                              ],
                             ),
                           ),
-                          Positioned(
-                            right: 18,
-                            child: Icon(
-                              Icons.lock_rounded,
-                              size: 18,
-                              color: AppTheme.ink.withValues(alpha: 0.45),
+                        ),
+                        const SizedBox(width: 8),
+                        RichText(
+                          text: TextSpan(
+                            style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                            children: [
+                              TextSpan(text: 'Total: ', style: TextStyle(color: sub)),
+                              TextSpan(
+                                text: '₹${_totalAmount.toInt()}',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 16.5,
+                                  color: AppTheme.yellow,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    if (!hasVehicle)
+                      // Disabled / locked track until a vehicle is added & selected
+                      GestureDetector(
+                        onTap: () {
+                          ParkSyncToast.show(
+                            context,
+                            message: 'Please add and select a vehicle before booking.',
+                            isError: true,
+                          );
+                          context.push('/add-vehicle');
+                        },
+                        child: Container(
+                          height: 56,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF232730) : const Color(0xFFE5E7EB),
+                            borderRadius: BorderRadius.circular(30),
+                            border: Border.all(
+                              color: isDark ? const Color(0xFF3A4150) : const Color(0xFFD1D5DB),
                             ),
                           ),
-                          Positioned(
-                            left: pad + _sliderProgress * maxTravel,
-                            child: GestureDetector(
-                              onHorizontalDragUpdate: _isBooking
-                                  ? null
-                                  : (d) {
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.lock_outline_rounded,
+                                size: 19,
+                                color: sub,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Add a Vehicle to Unlock Booking',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: sub,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      // Active Draggable Slide-To-Book Track -> opens Payment Summary Screen!
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final trackWidth = constraints.maxWidth;
+                          const knobSize = 48.0;
+                          const pad = 4.0;
+                          final maxTravel = (trackWidth - knobSize - pad * 2).clamp(1.0, 1000.0);
+
+                          return Container(
+                            height: 56,
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: AppTheme.yellow,
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Text(
+                                  'Slide to Pay • ₹${_totalAmount.toInt()}',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.ink,
+                                  ),
+                                ),
+                                Positioned(
+                                  right: 18,
+                                  child: Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 19,
+                                    color: AppTheme.ink.withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: pad + _sliderProgress * maxTravel,
+                                  child: GestureDetector(
+                                    onHorizontalDragUpdate: (d) {
                                       setState(() {
-                                        _sliderProgress = (_sliderProgress + d.delta.dx / maxTravel).clamp(0.0, 1.0);
+                                        _sliderProgress =
+                                            (_sliderProgress + d.delta.dx / maxTravel).clamp(0.0, 1.0);
                                       });
                                     },
-                              onHorizontalDragEnd: _isBooking
-                                  ? null
-                                  : (_) {
+                                    onHorizontalDragEnd: (_) {
                                       if (_sliderProgress >= 0.72) {
-                                        setState(() => _sliderProgress = 1.0);
-                                        _completeBooking();
+                                        setState(() => _sliderProgress = 0.0);
+                                        _openPaymentSummary(activeVehicle);
                                       } else {
                                         setState(() => _sliderProgress = 0.0);
                                       }
                                     },
-                              child: Container(
-                                width: knobSize,
-                                height: knobSize,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.white,
-                                  shape: BoxShape.circle,
-                                  boxShadow: AppTheme.softPillShadow,
+                                    child: Container(
+                                      width: knobSize,
+                                      height: knobSize,
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.white,
+                                        shape: BoxShape.circle,
+                                        boxShadow: AppTheme.softPillShadow,
+                                      ),
+                                      child: const Icon(Icons.chevron_right_rounded, color: AppTheme.yellow, size: 28),
+                                    ),
+                                  ),
                                 ),
-                                child: _isBooking
-                                    ? const Padding(
-                                        padding: EdgeInsets.all(14),
-                                        child: CircularProgressIndicator(strokeWidth: 2.2, color: AppTheme.ink),
-                                      )
-                                    : const Icon(Icons.chevron_right_rounded, color: AppTheme.yellow, size: 28),
-                              ),
+                              ],
                             ),
-                          ),
-                        ],
+                          );
+                        },
                       ),
-                    );
-                  },
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DateTimeSelectorRow extends StatelessWidget {
+  final String label;
+  final String dateLabel;
+  final String timeLabel;
+  final VoidCallback onTapDate;
+  final VoidCallback onTapTime;
+
+  const _DateTimeSelectorRow({
+    required this.label,
+    required this.dateLabel,
+    required this.timeLabel,
+    required this.onTapDate,
+    required this.onTapTime,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = AppTheme.surface(context);
+    final ink = AppTheme.inkText(context);
+    final sub = AppTheme.subText(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: sub,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: onTapDate,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.hairline(context)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.calendar_today_rounded, size: 13.5, color: AppTheme.yellow),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          dateLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.8,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GestureDetector(
+                onTap: onTapTime,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.hairline(context)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.access_time_rounded, size: 14.5, color: AppTheme.yellow),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          timeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.8,
+                            fontWeight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -1126,49 +1505,6 @@ class _ModePill extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _TimeRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final VoidCallback onTap;
-  const _TimeRow({required this.label, required this.value, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    color: AppTheme.subText(context),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.inkText(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right_rounded, color: AppTheme.subText(context), size: 20),
-        ],
       ),
     );
   }

@@ -21,7 +21,8 @@ import 'tabs/vehicles_tab.dart';
 /// interactive Spotlight App Tour (auto-launched once for new users, replayable anytime).
 class HomeScreen extends StatefulWidget {
   final int initialTab;
-  const HomeScreen({super.key, this.initialTab = 0});
+  final String? focusSpotId;
+  const HomeScreen({super.key, this.initialTab = 0, this.focusSpotId});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -29,6 +30,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late int _currentTab;
+  String? _pendingFocusSpotId;
+  int _focusTrigger = 0;
   LatLng _userLocation = const LatLng(18.5204, 73.8567); // Fallback until GPS resolves
   bool _gpsActive = false;
 
@@ -115,6 +118,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _currentTab = widget.initialTab.clamp(0, 4);
+    if (widget.focusSpotId != null && widget.focusSpotId!.isNotEmpty) {
+      _pendingFocusSpotId = widget.focusSpotId;
+      _focusTrigger = 1;
+    }
     _restoreLastKnownGpsAndFetch();
     _fetchSpaces();
     _fetchBookings();
@@ -301,6 +308,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   spots: _spots,
                   userLocation: _userLocation,
                   gpsActive: _gpsActive,
+                  focusSpotId: _pendingFocusSpotId,
+                  focusTrigger: _focusTrigger,
                   onRecenterGps: _initLocation,
                 ),
                 BookingsTab(

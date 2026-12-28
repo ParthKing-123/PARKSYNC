@@ -1491,13 +1491,21 @@ class _NearbyLotCard extends StatelessWidget {
                       ),
                     ),
                     child: spot.imageUrl != null && spot.imageUrl!.isNotEmpty
-                        ? Image.network(
-                            spot.imageUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: Icon(Icons.local_parking_rounded, size: 42, color: Colors.white54),
-                            ),
-                          )
+                        ? (spot.imageUrl!.startsWith('assets/')
+                            ? Image.asset(
+                                spot.imageUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Center(
+                                  child: Icon(Icons.local_parking_rounded, size: 42, color: Colors.white54),
+                                ),
+                              )
+                            : Image.network(
+                                spot.imageUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Center(
+                                  child: Icon(Icons.local_parking_rounded, size: 42, color: Colors.white54),
+                                ),
+                              ))
                         : const Center(
                             child: Icon(Icons.local_parking_rounded, size: 42, color: Colors.white54),
                           ),

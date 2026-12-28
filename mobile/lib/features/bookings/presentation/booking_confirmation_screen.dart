@@ -1,151 +1,209 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/widgets/neumorphic_container.dart';
 
 class BookingConfirmationScreen extends StatelessWidget {
   final Object? bookingData;
   const BookingConfirmationScreen({super.key, this.bookingData});
 
+  String _formatPaymentLabel(String raw) {
+    switch (raw.toUpperCase()) {
+      case 'UPI':
+        return 'UPI Instant';
+      case 'CARD':
+        return 'Card / Netbanking';
+      case 'CASH_ON_ARRIVAL':
+        return 'Pay on Arrival (Cash)';
+      default:
+        return raw;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     String bookingRef = 'PS-8924';
-    String parkingName = 'Metro Grand Parking Bay';
+    String parkingName = 'Rankala Lake Plaza Parking';
     String date = 'Today';
-    String slot = '10:00 AM to 10:47 AM';
-    String duration = '47 Mins';
-    String amount = '₹49.17';
+    String slot = '6:00 PM to 8:00 PM';
+    String duration = '2.0 hours';
+    String amount = '₹60';
+    String vehicle = '';
+    String paymentMethod = 'UPI';
 
     if (bookingData is Map<String, dynamic>) {
       final map = bookingData as Map<String, dynamic>;
-      bookingRef = map['bookingRef'] ?? bookingRef;
-      parkingName = map['parkingName'] ?? parkingName;
-      date = map['date'] ?? date;
-      slot = map['slot'] ?? slot;
-      duration = map['duration'] ?? duration;
-      amount = map['amount'] ?? amount;
+      bookingRef = map['bookingRef']?.toString() ?? bookingRef;
+      parkingName = map['parkingName']?.toString() ?? parkingName;
+      date = map['date']?.toString() ?? date;
+      slot = map['slot']?.toString() ?? slot;
+      duration = map['duration']?.toString() ?? duration;
+      amount = map['amount']?.toString() ?? amount;
+      vehicle = map['vehicle']?.toString() ?? '';
+      paymentMethod = map['paymentMethod']?.toString() ?? paymentMethod;
     } else if (bookingData is String) {
       bookingRef = bookingData as String;
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = AppTheme.isDark(context);
+    final ink = AppTheme.inkText(context);
+    final sub = AppTheme.subText(context);
+    final surface = AppTheme.surface(context);
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: AppTheme.scaffold(context),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Spacer(),
+              const SizedBox(height: 16),
 
               // Success Icon Badge
               Container(
-                padding: const EdgeInsets.all(22),
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppTheme.success.withValues(alpha: 0.12),
+                  color: AppTheme.success.withValues(alpha: 0.14),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: AppTheme.success.withValues(alpha: 0.3),
+                    color: AppTheme.success.withValues(alpha: 0.35),
                     width: 2,
                   ),
                 ),
                 child: const Icon(
                   Icons.check_circle_rounded,
-                  size: 64,
+                  size: 62,
                   color: AppTheme.success,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
-              // Exact message requested by the user
               Text(
-                'Your booking was successful.',
-                style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.5,
-                    ),
+                'Your booking was\nsuccessful.',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: ink,
+                  letterSpacing: -0.5,
+                  height: 1.2,
+                ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
-                'Confirmed by Parking Host • Bay A4 Reserved',
-                style: TextStyle(
-                  color: isDark ? AppTheme.butter : AppTheme.forestGreen,
+                'Confirmed by Parking Host • Bay Reserved',
+                style: GoogleFonts.plusJakartaSans(
+                  color: AppTheme.success,
                   fontWeight: FontWeight.w700,
-                  fontSize: 13,
+                  fontSize: 13.5,
                 ),
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(height: 26),
 
               // Booking Pass Details Card
-              NeumorphicCard(
+              Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(18),
-                radius: 20,
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: isDark ? null : AppTheme.cardShadow,
+                  border: isDark ? Border.all(color: AppTheme.hairline(context)) : null,
+                ),
                 child: Column(
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          parkingName,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppTheme.success.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
+                        Expanded(
+                          child: Text(
+                            parkingName,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              color: ink,
+                            ),
                           ),
-                          child: const Text(
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppTheme.success.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
                             'CONFIRMED ✓',
-                            style: TextStyle(
+                            style: GoogleFonts.plusJakartaSans(
                               color: AppTheme.success,
-                              fontSize: 10,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    const Divider(height: 1),
-                    const SizedBox(height: 12),
-                    _buildDetailRow('Date', date),
-                    const SizedBox(height: 6),
-                    _buildDetailRow('Time Window', slot),
-                    const SizedBox(height: 6),
-                    _buildDetailRow('Duration', duration),
-                    const SizedBox(height: 6),
-                    _buildDetailRow('Amount Paid', amount, isBold: true),
-                    const SizedBox(height: 6),
-                    _buildDetailRow('Booking Reference', bookingRef),
+                    const SizedBox(height: 14),
+                    Divider(height: 1, color: AppTheme.hairline(context)),
+                    const SizedBox(height: 14),
+                    if (vehicle.isNotEmpty) ...[
+                      _buildDetailRow(context, 'Vehicle', vehicle),
+                      const SizedBox(height: 9),
+                    ],
+                    _buildDetailRow(context, 'Date', date),
+                    const SizedBox(height: 9),
+                    _buildDetailRow(context, 'Time Window', slot),
+                    const SizedBox(height: 9),
+                    _buildDetailRow(context, 'Duration', duration),
+                    const SizedBox(height: 9),
+                    _buildDetailRow(context, 'Payment Mode', _formatPaymentLabel(paymentMethod)),
+                    const SizedBox(height: 9),
+                    _buildDetailRow(
+                      context,
+                      paymentMethod == 'CASH_ON_ARRIVAL' ? 'Amount Due' : 'Amount Paid',
+                      amount,
+                      isBold: true,
+                      valueColor: AppTheme.yellow,
+                    ),
+                    const SizedBox(height: 9),
+                    _buildDetailRow(context, 'Booking Reference', bookingRef),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
               // QR Code Card for Entry
-              NeumorphicCard(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                radius: 18,
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: isDark ? null : AppTheme.cardShadow,
+                  border: isDark ? Border.all(color: AppTheme.hairline(context)) : null,
+                ),
                 child: Column(
                   children: [
-                    Icon(
-                      Icons.qr_code_2_rounded,
-                      size: 96,
-                      color: Theme.of(context).colorScheme.onSurface,
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.qr_code_2_rounded,
+                        size: 98,
+                        color: AppTheme.ink,
+                      ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Text(
                       'Scan at entry barrier to open bay gate',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
-                        fontSize: 11,
+                      style: GoogleFonts.plusJakartaSans(
+                        color: sub,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -153,34 +211,58 @@ class BookingConfirmationScreen extends StatelessWidget {
                 ),
               ),
 
-              const Spacer(),
+              const SizedBox(height: 28),
 
-              // Action Buttons
+              // Action Buttons (ParkSync Yellow & Dark/Light themed!)
               Row(
                 children: [
                   Expanded(
-                    child: NeumorphicButton(
-                      height: 48,
-                      onPressed: () {
-                        context.push(
-                          '/capture-evidence',
-                          extra: {'bookingId': bookingRef, 'type': 'BEFORE'},
-                        );
-                      },
-                      child: const Text('Capture Photo', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    child: SizedBox(
+                      height: 52,
+                      child: OutlinedButton(
+                        onPressed: () {
+                          context.push(
+                            '/capture-evidence',
+                            extra: {'bookingId': bookingRef, 'type': 'BEFORE'},
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: ink,
+                          side: BorderSide(color: isDark ? const Color(0xFF3A4150) : const Color(0xFFD1D5DB)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                        ),
+                        child: Text(
+                          'Capture Photo',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: NeumorphicButton(
-                      height: 48,
-                      onPressed: () => context.go('/home'),
-                      child: const Text('Go to Home', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    child: SizedBox(
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: () => context.go('/home'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.yellow,
+                          foregroundColor: AppTheme.ink,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                        ),
+                        child: Text(
+                          'Go to Home',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.ink,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
             ],
           ),
         ),
@@ -188,19 +270,34 @@ class BookingConfirmationScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDetailRow(String label, String value, {bool isBold = false}) {
+  Widget _buildDetailRow(
+    BuildContext context,
+    String label,
+    String value, {
+    bool isBold = false,
+    Color? valueColor,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(color: Colors.grey, fontSize: 12),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
+          style: GoogleFonts.plusJakartaSans(
+            color: AppTheme.subText(context),
             fontSize: 13,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: GoogleFonts.plusJakartaSans(
+              fontWeight: isBold ? FontWeight.w800 : FontWeight.w700,
+              fontSize: isBold ? 15.5 : 13.5,
+              color: valueColor ?? AppTheme.inkText(context),
+            ),
           ),
         ),
       ],

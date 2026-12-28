@@ -186,6 +186,7 @@ class ParkingService {
           status: 'available',
           spaceType: 'Covered',
           hostName: 'Rankala Plaza Host',
+          imageUrl: 'assets/images/lot_rankala.jpg',
           rating: 4.8,
         ),
         ParkingLotItem(
@@ -207,6 +208,7 @@ class ParkingService {
           status: 'available',
           spaceType: 'Covered · EV',
           hostName: 'ParkSync Verified Host',
+          imageUrl: 'assets/images/lot_tarabai_ev.jpg',
           rating: 4.6,
         ),
         ParkingLotItem(
@@ -228,6 +230,7 @@ class ParkingService {
           status: 'full',
           spaceType: 'Open',
           hostName: 'SafePark Kolhapur',
+          imageUrl: 'assets/images/lot_gangavesh.jpg',
           rating: 4.4,
         ),
       ];

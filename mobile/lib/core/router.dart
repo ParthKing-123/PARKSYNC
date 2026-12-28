@@ -145,10 +145,18 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/home',
       pageBuilder: (context, state) {
-        final initialTab = state.extra is int ? state.extra as int : 0;
+        int initialTab = 0;
+        String? focusSpotId;
+        if (state.extra is int) {
+          initialTab = state.extra as int;
+        } else if (state.extra is Map) {
+          final m = Map<String, dynamic>.from(state.extra as Map);
+          initialTab = (m['tab'] as int?) ?? 0;
+          focusSpotId = m['focusSpotId']?.toString();
+        }
         return _buildPage(
           state: state,
-          child: HomeScreen(initialTab: initialTab),
+          child: HomeScreen(initialTab: initialTab, focusSpotId: focusSpotId),
         );
       },
     ),
