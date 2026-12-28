@@ -644,7 +644,7 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                     key: widget.tourHeaderActionsKey,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Small Dark/Light Night Icon
+                      // Small Dark/Light Night Icon (kept on Home; Language moved to Profile only)
                       ValueListenableBuilder<ThemeMode>(
                         valueListenable: appThemeMode,
                         builder: (context, mode, _) => _CircleIconButton(
@@ -655,14 +655,6 @@ class _HomeDashboardTabState extends State<HomeDashboardTab> {
                           iconSize: 18,
                           onTap: toggleThemeMode,
                         ),
-                      ),
-                      const SizedBox(width: 7),
-                      // Language Icon (EN / HI / MR)
-                      _CircleIconButton(
-                        icon: Icons.translate_rounded,
-                        size: 38,
-                        iconSize: 18,
-                        onTap: () => showLanguagePickerSheet(context),
                       ),
                       const SizedBox(width: 7),
                       // Call Vehicle Owner / Nominee

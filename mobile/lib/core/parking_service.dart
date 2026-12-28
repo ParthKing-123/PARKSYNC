@@ -24,6 +24,12 @@ class ParkingLotItem {
   final String status; // 'available', 'full', 'closed'
   final String spaceType;
   final String hostName;
+  final String hostPhone;
+  final String hostEmail;
+  final String operatingHours;
+  final double bayLengthM;
+  final double bayWidthM;
+  final double? bayHeightM; // null = Open Sky (unlimited height)
   final String? imageUrl;
   final double? distanceKm;
   final double rating;
@@ -47,6 +53,12 @@ class ParkingLotItem {
     this.status = 'available',
     this.spaceType = 'Covered',
     this.hostName = 'Verified Host',
+    this.hostPhone = '+91 98765 43210',
+    this.hostEmail = 'support@parksync.in',
+    this.operatingHours = '6:00 AM - 11:00 PM',
+    this.bayLengthM = 5.0,
+    this.bayWidthM = 2.5,
+    this.bayHeightM = 2.3,
     this.imageUrl,
     this.distanceKm,
     this.rating = 4.6,
@@ -75,6 +87,12 @@ class ParkingLotItem {
       status: status,
       spaceType: spaceType,
       hostName: hostName,
+      hostPhone: hostPhone,
+      hostEmail: hostEmail,
+      operatingHours: operatingHours,
+      bayLengthM: bayLengthM,
+      bayWidthM: bayWidthM,
+      bayHeightM: bayHeightM,
       imageUrl: imageUrl,
       distanceKm: km,
       rating: rating,
@@ -186,6 +204,12 @@ class ParkingService {
           status: 'available',
           spaceType: 'Covered',
           hostName: 'Rankala Plaza Host',
+          hostPhone: '+91 98230 11223',
+          hostEmail: 'rankala.host@parksync.in',
+          operatingHours: '6:00 AM - 11:00 PM',
+          bayLengthM: 5.0,
+          bayWidthM: 2.5,
+          bayHeightM: 2.2,
           imageUrl: 'assets/images/lot_rankala.jpg',
           rating: 4.8,
         ),
@@ -208,6 +232,12 @@ class ParkingService {
           status: 'available',
           spaceType: 'Covered · EV',
           hostName: 'ParkSync Verified Host',
+          hostPhone: '+91 98230 44556',
+          hostEmail: 'tarabai.ev@parksync.in',
+          operatingHours: 'Open 24 Hours',
+          bayLengthM: 5.2,
+          bayWidthM: 2.6,
+          bayHeightM: 2.3,
           imageUrl: 'assets/images/lot_tarabai_ev.jpg',
           rating: 4.6,
         ),
@@ -230,6 +260,12 @@ class ParkingService {
           status: 'full',
           spaceType: 'Open',
           hostName: 'SafePark Kolhapur',
+          hostPhone: '+91 98230 77889',
+          hostEmail: 'gangavesh@parksync.in',
+          operatingHours: '6:00 AM - 10:00 PM',
+          bayLengthM: 4.8,
+          bayWidthM: 2.3,
+          bayHeightM: null,
           imageUrl: 'assets/images/lot_gangavesh.jpg',
           rating: 4.4,
         ),

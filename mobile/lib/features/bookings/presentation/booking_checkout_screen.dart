@@ -6,6 +6,8 @@ import '../../../core/api_client.dart';
 import '../../../core/user_state_service.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/parksync_toast.dart';
+import '../../../shared/widgets/payment_app_logos.dart';
+import '../../../shared/widgets/status_popup.dart';
 
 class _PaymentOption {
   final String id;
@@ -46,58 +48,48 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
     _PaymentOption(
       id: 'GPAY',
       backendCode: 'UPI',
-      label: 'Google Pay UPI',
-      subtitle: 'Fast & secure UPI payment',
+      label: 'Google Pay',
+      subtitle: 'Fast & secure UPI via GPay',
       category: 'UPI',
       badgeText: 'G',
-      badgeBg: Color(0xFFE8F0FE),
+      badgeBg: Color(0xFFFFFFFF),
       badgeFg: Color(0xFF1A73E8),
     ),
     _PaymentOption(
       id: 'PHONEPE',
       backendCode: 'UPI',
-      label: 'PhonePe UPI',
-      subtitle: 'Pay via PhonePe wallet or bank',
+      label: 'PhonePe',
+      subtitle: 'Pay via PhonePe UPI or bank',
       category: 'UPI',
       badgeText: 'पे',
-      badgeBg: Color(0xFFF3E8FF),
-      badgeFg: Color(0xFF5F259F),
+      badgeBg: Color(0xFF5F259F),
+      badgeFg: Colors.white,
+    ),
+    _PaymentOption(
+      id: 'BHARATPE',
+      backendCode: 'UPI',
+      label: 'BharatPe',
+      subtitle: 'Pay seamlessly via BharatPe UPI',
+      category: 'UPI',
+      badgeText: 'BP',
+      badgeBg: Color(0xFFFFFFFF),
+      badgeFg: Color(0xFF012B72),
     ),
     _PaymentOption(
       id: 'SUPERMONEY',
       backendCode: 'UPI',
-      label: 'super.money UPI',
-      subtitle: 'Earn instant UPI cashback',
+      label: 'super.money',
+      subtitle: 'Earn instant UPI cashback rewards',
       category: 'UPI',
-      badgeText: 'S₹',
-      badgeBg: Color(0xFFFEF3C7),
-      badgeFg: Color(0xFFB45309),
-    ),
-    _PaymentOption(
-      id: 'PAYTM',
-      backendCode: 'UPI',
-      label: 'Paytm UPI',
-      subtitle: 'Instant UPI via Paytm app',
-      category: 'UPI',
-      badgeText: 'P',
-      badgeBg: Color(0xFFE0F2FE),
-      badgeFg: Color(0xFF00BAF2),
-    ),
-    _PaymentOption(
-      id: 'BHIM',
-      backendCode: 'UPI',
-      label: 'BHIM / Any UPI App',
-      subtitle: 'CRED, Amazon Pay, WhatsApp UPI',
-      category: 'UPI',
-      badgeText: 'UPI',
-      badgeBg: Color(0xFFECFDF5),
-      badgeFg: Color(0xFF059669),
+      badgeText: 's₹',
+      badgeBg: Color(0xFF141414),
+      badgeFg: Color(0xFFFFD600),
     ),
     _PaymentOption(
       id: 'UPI_ID',
       backendCode: 'UPI',
       label: 'Enter UPI ID',
-      subtitle: 'Pay using example@okaxis / @ybl',
+      subtitle: 'Verify & pay using name@bank handle',
       category: 'UPI',
       badgeText: '@',
       badgeBg: Color(0xFFF3F4F6),
@@ -181,10 +173,18 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
 
   String _selectedOptionId = 'GPAY';
   String _upiId = '';
+  bool _upiVerified = false;
+  String _upiVerifiedName = '';
   String _selectedBank = 'HDFC Bank';
 
   String? _appliedCouponCode;
   double _couponDiscount = 0.0;
+
+  static const Set<String> _knownPspHandles = {
+    'okaxis', 'okhdfcbank', 'okicici', 'oksbi', 'ybl', 'ibl', 'axl',
+    'paytm', 'upi', 'apl', 'fbl', 'kotak', 'sbi', 'hdfcbank', 'icici',
+    'indus', 'pnb', 'bob', 'bharatpe', 'superyes', 'sliceaxis', 'jupiteraxis',
+  };
 
   late Map<String, dynamic> _data;
 
@@ -200,6 +200,14 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
   String get _parkingName => _data['parkingName']?.toString() ?? 'Rankala Lake Plaza Parking';
   String get _parkingArea => _data['parkingArea']?.toString() ?? 'Kolhapur';
   String get _parkingCity => _data['parkingCity']?.toString() ?? 'Kolhapur';
+  String get _address => _data['address']?.toString() ?? '$_parkingArea, $_parkingCity';
+  double get _latitude => (_data['latitude'] as num?)?.toDouble() ?? 16.6928;
+  double get _longitude => (_data['longitude'] as num?)?.toDouble() ?? 74.2122;
+  String get _providerName => _data['providerName']?.toString() ?? 'Rankala Plaza Host';
+  String get _providerPhone => _data['providerPhone']?.toString() ?? '+91 98230 11223';
+  String get _providerEmail => _data['providerEmail']?.toString() ?? 'support@parksync.in';
+  String get _operatingHours => _data['operatingHours']?.toString() ?? '6:00 AM - 11:00 PM';
+  String get _bayNumber => _data['bayNumber']?.toString() ?? 'Bay A4';
   String get _duration => _data['duration']?.toString() ?? '2.0 hours';
   String get _mode => _data['mode']?.toString() ?? 'hourly';
   int get _months => (_data['months'] as num?)?.toInt() ?? 0;
@@ -555,11 +563,16 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
     );
   }
 
-  /// Opens the rich categorized Payment Options Sheet (GPay, PhonePe, super.money, Paytm, BHIM, UPI ID, Card, Net Banking, Cash)
+  /// Opens the categorized Payment Options Sheet:
+  /// Google Pay, PhonePe, BharatPe, super.money, Enter UPI ID (with Verify), Cards, Net Banking, Cash.
   void _showPaymentOptionsSheet() {
     final upiCtrl = TextEditingController(text: _upiId);
     String tempSelected = _selectedOptionId;
     String tempBank = _selectedBank;
+    bool tempVerified = _upiVerified && _upiId.isNotEmpty;
+    String tempVerifiedName = _upiVerifiedName;
+    bool verifying = false;
+    String? verifyError;
 
     showModalBottomSheet(
       context: context,
@@ -577,6 +590,48 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
 
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            Future<void> verifyUpiId() async {
+              final raw = upiCtrl.text.trim().toLowerCase();
+              final match = RegExp(r'^([a-z0-9.\-_]{3,})@([a-z]{2,})$').firstMatch(raw);
+              if (match == null) {
+                setModalState(() {
+                  tempVerified = false;
+                  verifyError = 'Enter a valid UPI ID (e.g. parth@okicici or 98xxxx@ybl).';
+                });
+                return;
+              }
+              final localPart = match.group(1)!;
+              final handle = match.group(2)!;
+              setModalState(() {
+                verifying = true;
+                verifyError = null;
+                tempVerified = false;
+              });
+              await Future.delayed(const Duration(milliseconds: 550));
+              if (!ctx.mounted) return;
+              if (!_knownPspHandles.contains(handle)) {
+                setModalState(() {
+                  verifying = false;
+                  tempVerified = false;
+                  verifyError = 'Unrecognized UPI handle "@$handle". Try @okaxis, @okicici, @ybl, @oksbi, @bharatpe.';
+                });
+                return;
+              }
+              final cleanHolder = localPart
+                  .replaceAll(RegExp(r'[._\-0-9]+'), ' ')
+                  .trim()
+                  .split(' ')
+                  .where((w) => w.isNotEmpty)
+                  .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+                  .join(' ');
+              setModalState(() {
+                verifying = false;
+                tempVerified = true;
+                tempVerifiedName = cleanHolder.isNotEmpty ? cleanHolder : 'Verified UPI Account';
+                verifyError = null;
+              });
+            }
+
             Widget buildSection(String heading, String category) {
               final items = _paymentOptions.where((o) => o.category == category).toList();
               return Column(
@@ -648,34 +703,112 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                               ),
                             ),
                           ),
-                          // Inline UPI ID input
+                          // Inline UPI ID input + Verify button
                           if (active && opt.id == 'UPI_ID')
                             Padding(
                               padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                              child: TextField(
-                                controller: upiCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: ink),
-                                decoration: InputDecoration(
-                                  hintText: 'e.g. yourname@okicici / @ybl',
-                                  hintStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: sub),
-                                  filled: true,
-                                  fillColor: AppTheme.surface(ctx),
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide(color: AppTheme.hairline(ctx)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextField(
+                                          controller: upiCtrl,
+                                          keyboardType: TextInputType.emailAddress,
+                                          onChanged: (_) {
+                                            if (tempVerified || verifyError != null) {
+                                              setModalState(() {
+                                                tempVerified = false;
+                                                verifyError = null;
+                                              });
+                                            }
+                                          },
+                                          style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: ink),
+                                          decoration: InputDecoration(
+                                            hintText: 'e.g. name@okicici / @ybl',
+                                            hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12.8, color: sub),
+                                            filled: true,
+                                            fillColor: AppTheme.surface(ctx),
+                                            isDense: true,
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                            border: OutlineInputBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: BorderSide(color: AppTheme.hairline(ctx)),
+                                            ),
+                                            enabledBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: BorderSide(
+                                                color: tempVerified ? AppTheme.success : AppTheme.hairline(ctx),
+                                              ),
+                                            ),
+                                            focusedBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.circular(12),
+                                              borderSide: const BorderSide(color: AppTheme.yellow, width: 1.5),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      SizedBox(
+                                        height: 42,
+                                        child: ElevatedButton(
+                                          onPressed: verifying ? null : verifyUpiId,
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: tempVerified ? AppTheme.success : AppTheme.yellow,
+                                            foregroundColor: tempVerified ? Colors.white : AppTheme.ink,
+                                            elevation: 0,
+                                            minimumSize: const Size(78, 42),
+                                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          ),
+                                          child: verifying
+                                              ? const SizedBox(
+                                                  width: 16,
+                                                  height: 16,
+                                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.ink),
+                                                )
+                                              : Text(
+                                                  tempVerified ? 'Verified' : 'Verify',
+                                                  style: GoogleFonts.plusJakartaSans(
+                                                    fontSize: 12.8,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide(color: AppTheme.hairline(ctx)),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(color: AppTheme.yellow, width: 1.5),
-                                  ),
-                                ),
+                                  if (tempVerified) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.verified_rounded, size: 15, color: AppTheme.success),
+                                        const SizedBox(width: 5),
+                                        Expanded(
+                                          child: Text(
+                                            'Verified UPI ID · $tempVerifiedName (mock check)',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11.8,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppTheme.success,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ] else if (verifyError != null) ...[
+                                    const SizedBox(height: 7),
+                                    Text(
+                                      verifyError!,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11.6,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.error,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           // Inline Bank Selector pills for Net Banking
@@ -722,7 +855,7 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
             return SafeArea(
               top: false,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.84),
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -780,17 +913,17 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                         height: 50,
                         child: ElevatedButton(
                           onPressed: () {
-                            if (tempSelected == 'UPI_ID' && !upiCtrl.text.trim().contains('@')) {
-                              ParkSyncToast.show(
-                                context,
-                                message: 'Enter a valid UPI ID (e.g. name@okaxis).',
-                                isError: true,
-                              );
+                            if (tempSelected == 'UPI_ID' && !tempVerified) {
+                              setModalState(() {
+                                verifyError = 'Please verify your UPI ID before continuing.';
+                              });
                               return;
                             }
                             setState(() {
                               _selectedOptionId = tempSelected;
                               _upiId = upiCtrl.text.trim();
+                              _upiVerified = tempVerified;
+                              _upiVerifiedName = tempVerifiedName;
                               _selectedBank = tempBank;
                             });
                             Navigator.pop(ctx);
@@ -845,11 +978,22 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
       'paymentMethod': displayMethod,
       'damageProtection': _protectionEnabled,
       'couponCode': _appliedCouponCode,
+      'providerName': _providerName,
+      'providerPhone': _providerPhone,
+      'providerEmail': _providerEmail,
+      'address': _address,
+      'latitude': _latitude,
+      'longitude': _longitude,
+      'operatingHours': _operatingHours,
+      'bayNumber': _bayNumber,
+      'vehicleName': _vehicleName,
       'parkingSpace': {
         'id': _parkingId,
         'title': _parkingName,
         'area': _parkingArea,
         'city': _parkingCity,
+        'address': _address,
+        'providerName': _providerName,
       },
       'vehiclePlate': _vehiclePlate,
     });
@@ -876,8 +1020,20 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
     );
 
     if (!mounted) return;
-    ParkSyncToast.show(context, message: 'Booking Confirmed • $ref');
+    final formattedTotal = '₹${total.toStringAsFixed(total == total.roundToDouble() ? 0 : 2)}';
 
+    // Show crisp Google Pay / Zomato-style green & white Booking Confirmation pop-up
+    await StatusPopup.showPaymentSuccess(
+      context,
+      amount: formattedTotal,
+      parkingName: _parkingName,
+      paymentMethod: displayMethod,
+      bookingRef: ref,
+      bayNumber: _bayNumber,
+      isCash: opt.id == 'CASH_ON_ARRIVAL',
+    );
+
+    if (!mounted) return;
     context.go('/booking-confirmation', extra: {
       'bookingRef': ref,
       'parkingName': _parkingName,
@@ -888,9 +1044,11 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
           ? '24/7 Monthly Pass'
           : '${DateFormat('h:mm a').format(_startDateTime)} to ${DateFormat('h:mm a').format(_endDateTime)}',
       'duration': _duration,
-      'amount': '₹${total.toStringAsFixed(total == total.roundToDouble() ? 0 : 2)}',
+      'amount': formattedTotal,
       'vehicle': vehicleLabel,
       'paymentMethod': displayMethod,
+      'providerName': _providerName,
+      'bayNumber': _bayNumber,
     });
   }
 
@@ -1468,24 +1626,35 @@ class _PaymentBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: option.badgeBg,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      alignment: Alignment.center,
-      child: option.icon != null
-          ? Icon(option.icon, size: size * 0.54, color: option.badgeFg)
-          : Text(
-              option.badgeText,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: option.badgeText.length > 2 ? size * 0.28 : size * 0.42,
-                fontWeight: FontWeight.w900,
-                color: option.badgeFg,
-              ),
-            ),
-    );
+    switch (option.id) {
+      case 'GPAY':
+        return GPayLogo(size: size);
+      case 'PHONEPE':
+        return PhonePeLogo(size: size);
+      case 'BHARATPE':
+        return BharatPeLogo(size: size);
+      case 'SUPERMONEY':
+        return SuperMoneyLogo(size: size);
+      default:
+        return Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: option.badgeBg,
+            borderRadius: BorderRadius.circular(size * 0.26),
+          ),
+          alignment: Alignment.center,
+          child: option.icon != null
+              ? Icon(option.icon, size: size * 0.54, color: option.badgeFg)
+              : Text(
+                  option.badgeText,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: option.badgeText.length > 2 ? size * 0.28 : size * 0.42,
+                    fontWeight: FontWeight.w900,
+                    color: option.badgeFg,
+                  ),
+                ),
+        );
+    }
   }
 }

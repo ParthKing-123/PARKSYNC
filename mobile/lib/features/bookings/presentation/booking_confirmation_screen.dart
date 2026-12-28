@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/booking_qr_code.dart';
 
 class BookingConfirmationScreen extends StatelessWidget {
   final Object? bookingData;
@@ -30,6 +31,8 @@ class BookingConfirmationScreen extends StatelessWidget {
     String amount = '₹60';
     String vehicle = '';
     String paymentMethod = 'UPI';
+    String providerName = '';
+    String bayNumber = 'Bay A4';
 
     if (bookingData is Map<String, dynamic>) {
       final map = bookingData as Map<String, dynamic>;
@@ -41,6 +44,8 @@ class BookingConfirmationScreen extends StatelessWidget {
       amount = map['amount']?.toString() ?? amount;
       vehicle = map['vehicle']?.toString() ?? '';
       paymentMethod = map['paymentMethod']?.toString() ?? paymentMethod;
+      providerName = map['providerName']?.toString() ?? '';
+      bayNumber = map['bayNumber']?.toString() ?? bayNumber;
     } else if (bookingData is String) {
       bookingRef = bookingData as String;
     }
@@ -147,6 +152,10 @@ class BookingConfirmationScreen extends StatelessWidget {
                     const SizedBox(height: 14),
                     Divider(height: 1, color: AppTheme.hairline(context)),
                     const SizedBox(height: 14),
+                    if (providerName.isNotEmpty) ...[
+                      _buildDetailRow(context, 'Service Provider', '$providerName • $bayNumber'),
+                      const SizedBox(height: 9),
+                    ],
                     if (vehicle.isNotEmpty) ...[
                       _buildDetailRow(context, 'Vehicle', vehicle),
                       const SizedBox(height: 9),
@@ -177,7 +186,7 @@ class BookingConfirmationScreen extends StatelessWidget {
               // QR Code Card for Entry
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
                 decoration: BoxDecoration(
                   color: surface,
                   borderRadius: BorderRadius.circular(22),
@@ -186,18 +195,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.qr_code_2_rounded,
-                        size: 98,
-                        color: AppTheme.ink,
-                      ),
-                    ),
+                    BookingQrCode(data: bookingRef, size: 128),
                     const SizedBox(height: 10),
                     Text(
                       'Scan at entry barrier to open bay gate',
@@ -205,6 +203,15 @@ class BookingConfirmationScreen extends StatelessWidget {
                         color: sub,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tap this booking in My Bookings anytime to view QR & host details',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.plusJakartaSans(
+                        color: sub.withValues(alpha: 0.8),
+                        fontSize: 11,
                       ),
                     ),
                   ],

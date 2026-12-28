@@ -8,6 +8,7 @@ import '../../../core/parking_service.dart';
 import '../../../core/user_state_service.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/parksync_toast.dart';
+import '../../../shared/widgets/smart_dimension_card.dart';
 
 enum _BookingMode { hourly, monthly }
 
@@ -426,6 +427,14 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
       'parkingName': space.name,
       'parkingArea': space.area,
       'parkingCity': space.city,
+      'address': space.address,
+      'latitude': space.latitude,
+      'longitude': space.longitude,
+      'providerName': space.hostName,
+      'providerPhone': space.hostPhone,
+      'providerEmail': space.hostEmail,
+      'operatingHours': space.operatingHours,
+      'bayNumber': space.availableBays > 0 ? 'Bay A${(space.totalBays - space.availableBays) + 1}' : 'Bay A1',
       'baseAmount': _totalAmount,
       'amount': '₹${_totalAmount.toInt()}',
       'duration': _durationLabel,
@@ -736,9 +745,9 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 icon: Icons.directions_car_filled_rounded,
                                 label: '${space.totalBays} Slots',
                               ),
-                              const _FacilityChip(
+                              _FacilityChip(
                                 icon: Icons.access_time_filled_rounded,
-                                label: '6:00 AM - 11:00 PM',
+                                label: space.operatingHours,
                               ),
                               if (space.cctv) const _FacilityChip(icon: Icons.videocam_rounded, label: 'CCTV'),
                               if (space.covered) const _FacilityChip(icon: Icons.roofing_rounded, label: 'Covered'),
@@ -804,80 +813,89 @@ class _ParkingDetailScreenState extends State<ParkingDetailScreen> {
                                 );
                               }
                               final active = UserStateService.instance.activeVehicle;
-                              return SizedBox(
-                                height: 52,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: vehicles.length + 1,
-                                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                                  itemBuilder: (_, i) {
-                                    if (i == vehicles.length) {
-                                      return GestureDetector(
-                                        onTap: () => context.push('/add-vehicle'),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.mutedSurface(context),
-                                            borderRadius: BorderRadius.circular(14),
-                                            border: Border.all(color: AppTheme.yellow.withValues(alpha: 0.5)),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Icon(Icons.add_rounded, size: 18, color: AppTheme.yellow),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                'Add',
-                                                style: GoogleFonts.plusJakartaSans(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: AppTheme.yellow,
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    height: 52,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: vehicles.length + 1,
+                                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                                      itemBuilder: (_, i) {
+                                        if (i == vehicles.length) {
+                                          return GestureDetector(
+                                            onTap: () => context.push('/add-vehicle'),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                                              decoration: BoxDecoration(
+                                                color: AppTheme.mutedSurface(context),
+                                                borderRadius: BorderRadius.circular(14),
+                                                border: Border.all(color: AppTheme.yellow.withValues(alpha: 0.5)),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const Icon(Icons.add_rounded, size: 18, color: AppTheme.yellow),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    'Add',
+                                                    style: GoogleFonts.plusJakartaSans(
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: AppTheme.yellow,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                        final v = vehicles[i];
+                                        final sel = active?.id == v.id;
+                                        return GestureDetector(
+                                          onTap: () => UserStateService.instance.setActiveVehicle(v),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                                            decoration: BoxDecoration(
+                                              color: sel
+                                                  ? AppTheme.yellow.withValues(alpha: isDark ? 0.16 : 0.2)
+                                                  : AppTheme.mutedSurface(context),
+                                              borderRadius: BorderRadius.circular(14),
+                                              border: Border.all(
+                                                color: sel ? AppTheme.yellow : AppTheme.hairline(context),
+                                                width: sel ? 1.6 : 1,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.directions_car_filled_rounded,
+                                                  size: 18,
+                                                  color: sel ? AppTheme.yellow : ink,
                                                 ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    final v = vehicles[i];
-                                    final sel = active?.id == v.id;
-                                    return GestureDetector(
-                                      onTap: () => UserStateService.instance.setActiveVehicle(v),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                                        decoration: BoxDecoration(
-                                          color: sel
-                                              ? AppTheme.yellow.withValues(alpha: isDark ? 0.16 : 0.2)
-                                              : AppTheme.mutedSurface(context),
-                                          borderRadius: BorderRadius.circular(14),
-                                          border: Border.all(
-                                            color: sel ? AppTheme.yellow : AppTheme.hairline(context),
-                                            width: sel ? 1.6 : 1,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.directions_car_filled_rounded,
-                                              size: 18,
-                                              color: sel ? AppTheme.yellow : ink,
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  '${v.make} ${v.model} (${v.plateNumber})',
+                                                  style: GoogleFonts.plusJakartaSans(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: ink,
+                                                  ),
+                                                ),
+                                              ],
                                             ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              '${v.make} ${v.model} (${v.plateNumber})',
-                                              style: GoogleFonts.plusJakartaSans(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w700,
-                                                color: ink,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  if (active != null) ...[
+                                    const SizedBox(height: 14),
+                                    SmartDimensionCard(space: space, vehicle: active),
+                                  ],
+                                ],
                               );
                             },
                           ),
